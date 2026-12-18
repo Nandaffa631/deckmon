@@ -1,0 +1,9 @@
+bin/
+web/node_modules/
+server/web/dist/
+windows-kit/adb.exe
+windows-kit/*.dll
+windows-kit/deckmon.exe
+windows-kit/adbkey
+*.log
+*.zip

@@ -1,0 +1,69 @@
+{
+  "listen": "127.0.0.1:8080",
+  "hostname": "",
+  "theme": "cyberpunk",
+  "weather": {
+    "enabled": true,
+    "lat": -6.2088,
+    "lon": 106.8456,
+    "label": "JAKARTA"
+  },
+  "calendar": {
+    "enabled": false,
+    "ics_url": "",
+    "max_events": 3
+  },
+  "mounts": [
+    { "label": "ROOT", "path": "/" }
+  ],
+  "buttons": [
+    {
+      "id": "lock",
+      "label": "LOCK",
+      "icon": "Lock",
+      "color": "#ffb347",
+      "cmd": "cinnamon-screensaver-command",
+      "args": ["-l"]
+    },
+    {
+      "id": "shot",
+      "label": "SHOT",
+      "icon": "Camera",
+      "color": "#7df9ff",
+      "cmd": "gnome-screenshot",
+      "args": ["-a"]
+    },
+    {
+      "id": "term",
+      "label": "TERM",
+      "icon": "Terminal",
+      "color": "#39ff88",
+      "cmd": "gnome-terminal",
+      "args": []
+    },
+    {
+      "id": "files",
+      "label": "FILES",
+      "icon": "Folder",
+      "color": "#ff4fd8",
+      "cmd": "xdg-open",
+      "args": ["/home/nandaffa"]
+    },
+    {
+      "id": "mute",
+      "label": "MUTE",
+      "icon": "VolumeX",
+      "color": "#7df9ff",
+      "cmd": "pactl",
+      "args": ["set-sink-mute", "@DEFAULT_SINK@", "toggle"]
+    },
+    {
+      "id": "desk",
+      "label": "DESK",
+      "icon": "Monitor",
+      "color": "#ffb347",
+      "cmd": "wmctrl",
+      "args": ["-k", "on"]
+    }
+  ]
+}
