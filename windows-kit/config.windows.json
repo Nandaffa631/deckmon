@@ -1,0 +1,69 @@
+{
+  "listen": "127.0.0.1:8080",
+  "hostname": "",
+  "theme": "cyberpunk",
+  "weather": {
+    "enabled": true,
+    "lat": -6.2088,
+    "lon": 106.8456,
+    "label": "JAKARTA"
+  },
+  "calendar": {
+    "enabled": false,
+    "ics_url": "",
+    "max_events": 3
+  },
+  "mounts": [
+    { "label": "C:", "path": "C:\\" }
+  ],
+  "buttons": [
+    {
+      "id": "lock",
+      "label": "LOCK",
+      "icon": "Lock",
+      "color": "#ffb347",
+      "cmd": "rundll32.exe",
+      "args": ["user32.dll,LockWorkStation"]
+    },
+    {
+      "id": "shot",
+      "label": "SHOT",
+      "icon": "Camera",
+      "color": "#7df9ff",
+      "cmd": "explorer.exe",
+      "args": ["ms-screenclip:"]
+    },
+    {
+      "id": "term",
+      "label": "TERM",
+      "icon": "Terminal",
+      "color": "#39ff88",
+      "cmd": "wt.exe",
+      "args": []
+    },
+    {
+      "id": "files",
+      "label": "FILES",
+      "icon": "Folder",
+      "color": "#ff4fd8",
+      "cmd": "cmd.exe",
+      "args": ["/c", "start", "", "%USERPROFILE%"]
+    },
+    {
+      "id": "mute",
+      "label": "MUTE",
+      "icon": "VolumeX",
+      "color": "#7df9ff",
+      "cmd": "powershell.exe",
+      "args": ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", "(New-Object -ComObject WScript.Shell).SendKeys([char]173)"]
+    },
+    {
+      "id": "desk",
+      "label": "DESK",
+      "icon": "Monitor",
+      "color": "#ffb347",
+      "cmd": "powershell.exe",
+      "args": ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", "$x=(New-Object -ComObject Shell.Application);$x.ToggleDesktop()"]
+    }
+  ]
+}

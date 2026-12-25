@@ -4,7 +4,6 @@ package stats
 
 import (
 	"os"
-	"sort"
 	"strconv"
 	"strings"
 )
@@ -62,7 +61,7 @@ func (c *Collector) readProcesses(dt float64) []Process {
 	}
 	pageSize := uint64(os.Getpagesize())
 	current := map[int]uint64{}
-	list := make([]Process, 0, 64)
+	list := make([]procSample, 0, 64)
 
 	entries, err := os.ReadDir("/proc")
 	if err != nil {
@@ -92,30 +91,24 @@ func (c *Collector) readProcesses(dt float64) []Process {
 		}
 		cpu := (float64(delta) / clockTicks) / dt * 100
 
-		var memMB float64
+		var memMB, sharedMB float64
 		if statm, err := os.ReadFile("/proc/" + e.Name() + "/statm"); err == nil {
 			fields := strings.Fields(string(statm))
-			if len(fields) > 1 {
+			if len(fields) > 2 {
 				if pages, err := strconv.ParseUint(fields[1], 10, 64); err == nil {
 					memMB = float64(pages*pageSize) / 1024 / 1024
+				}
+				if pages, err := strconv.ParseUint(fields[2], 10, 64); err == nil {
+					sharedMB = float64(pages*pageSize) / 1024 / 1024
 				}
 			}
 		}
 		if cpu < 0.05 && memMB < 1 {
 			continue
 		}
-		list = append(list, Process{PID: pid, Name: name, CPU: cpu, MemMB: memMB})
+		list = append(list, procSample{Process{PID: pid, Name: name, CPU: cpu, MemMB: memMB}, sharedMB})
 	}
 	c.procPrev = current
 
-	sort.Slice(list, func(i, j int) bool {
-		if list[i].CPU == list[j].CPU {
-			return list[i].MemMB > list[j].MemMB
-		}
-		return list[i].CPU > list[j].CPU
-	})
-	if len(list) > 5 {
-		list = list[:5]
-	}
-	return list
+	return busiest(list, 5)
 }

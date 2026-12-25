@@ -12,6 +12,8 @@ type Snapshot struct {
 	Media     Media     `json:"media"`
 	Weather   *Weather  `json:"weather,omitempty"`
 	Processes []Process `json:"processes"`
+	// Wallpaper is the backdrop revision; empty means use the built-in one.
+	Wallpaper string `json:"wallpaper"`
 }
 
 type Host struct {

@@ -1,6 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="96" fill="#050608"/>
-  <path d="M120 120h120v120H120zM272 120h120v120H272zM120 272h120v120H120z" fill="#7df9ff"/>
-  <path d="M272 272h120v120H272z" fill="#39ff88"/>
-  <path d="M150 150h60v60h-60zM302 150h60v60h-60zM150 302h60v60h-60z" fill="#050608"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- An m whose three legs are three live levels. -->
+  <defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a4047"/><stop offset="1" stop-color="#1b1f23"/></linearGradient></defs>
+  <rect x="14" y="14" width="228" height="228" rx="54" fill="url(#t)"/>
+  <path d="M70 192V121A29 29 0 0 1 128 121V192M128 121A29 29 0 0 1 186 121V192" fill="none" stroke="#5c646d" stroke-width="34" stroke-linecap="round"/>
+  <path d="M70 192V152M186 192V174" fill="none" stroke="#fff" stroke-width="34" stroke-linecap="round"/>
+  <path d="M128 192V123" fill="none" stroke="#ffb52e" stroke-width="34" stroke-linecap="round"/>
 </svg>

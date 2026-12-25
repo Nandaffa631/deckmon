@@ -2,6 +2,7 @@ export interface Host {
   hostname: string
   distro: string
   kernel: string
+  os: string
   uptime: number
 }
 
@@ -118,18 +119,21 @@ export interface Snapshot {
   media: Media
   weather?: Weather
   processes: Process[]
+  /** Backdrop revision; empty selects the built-in one. */
+  wallpaper?: string
+  /** Demo screenshots only: earlier samples for the history lines. */
+  past?: { cpu: [number, number][]; gpu: [number, number][] }
 }
 
 export interface Button {
   id: string
   label: string
   icon: string
-  color: string
   confirm?: boolean
 }
 
 export interface AppConfig {
   hostname: string
-  theme: string
+  dock?: string
   buttons: Button[]
 }

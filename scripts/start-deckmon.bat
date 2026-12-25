@@ -28,7 +28,7 @@ rem     unlike settings put which needs WRITE_SECURE_SETTINGS)
 rem
 rem Safety rules:
 rem   - NEVER run "adb kill-server": it drops the reverse tunnel.
-rem   - NEVER send commands to other devices; the TECNO must stay untouched.
+rem   - NEVER send commands to other devices.
 rem   - No PAUSE anywhere: this also runs hidden at login via the VBS.
 rem   - Use ping instead of timeout: timeout fails in the hidden VBS context.
 rem
@@ -37,7 +37,8 @@ setlocal enableextensions enabledelayedexpansion
 set "HERE=%~dp0"
 if "%HERE:~-1%"=="\" set "HERE=%HERE:~0,-1%"
 set "LOG=%HERE%\deckmon-start.log"
-set "TARGET_SERIAL=267b9bee"
+rem Phone to drive: DECKMON_ADB_SERIAL pins one device, else match by model.
+set "TARGET_SERIAL=%DECKMON_ADB_SERIAL%"
 set "TARGET_MODEL=CPH1933"
 set "SERIAL="
 
@@ -190,11 +191,13 @@ rem ---- helpers ----
 :detect_serial
 rem Prefer the known serial, but only when it is really in state device.
 set "SERIAL="
+if not defined TARGET_SERIAL goto detect_by_model
 for /f "delims=" %%S in ('"%ADB%" -s %TARGET_SERIAL% get-state 2^>nul') do (
   if /i "%%S"=="device" set "SERIAL=%TARGET_SERIAL%"
 )
 if defined SERIAL goto :eof
 rem Otherwise match by model, still requiring state=device.
+:detect_by_model
 for /f "tokens=1,2" %%A in ('"%ADB%" devices -l 2^>nul ^| findstr /i /c:"model:%TARGET_MODEL%"') do (
   if /i "%%B"=="device" set "SERIAL=%%A"
 )

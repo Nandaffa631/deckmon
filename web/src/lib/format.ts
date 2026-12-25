@@ -1,31 +1,45 @@
-export function bytes(n: number, digits = 1): string {
-  if (!n || n < 1) return '0 B'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  const i = Math.min(units.length - 1, Math.floor(Math.log(n) / Math.log(1024)))
-  const value = n / Math.pow(1024, i)
-  return `${value.toFixed(i === 0 ? 0 : digits)} ${units[i]}`
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+export const MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+]
+
+/** At most one decimal, and none when it would be ".0". */
+export const short = (n: number) => String(Math.round(n * 10) / 10)
+
+export const gigabytes = (bytes: number) => short(bytes / 1024 ** 3)
+/** Always one decimal, for a live value whose neighbours must not move. */
+export const liveGigabytes = (bytes: number) => (bytes / 1024 ** 3).toFixed(1)
+
+export function size(bytes: number): string {
+  const gb = bytes / 1024 ** 3
+  if (gb >= 1000) return `${short(gb / 1024)} TB`
+  if (gb >= 10) return `${Math.round(gb)} GB`
+  if (gb >= 1) return `${short(gb)} GB`
+  return `${Math.round(bytes / 1024 ** 2)} MB`
 }
 
-export function rate(n: number): string {
-  return `${bytes(n)}/s`
+export function rate(bytesPerSecond: number): string {
+  const kb = (bytesPerSecond || 0) / 1024
+  if (kb < 1000) return `${Math.round(kb)} KB/s`
+  if (kb < 1000 * 1024) return `${short(kb / 1024)} MB/s`
+  return `${short(kb / 1024 / 1024)} GB/s`
 }
 
-export function uptime(sec: number): string {
-  if (!sec) return '--'
-  const d = Math.floor(sec / 86400)
-  const h = Math.floor((sec % 86400) / 3600)
-  const m = Math.floor((sec % 3600) / 60)
-  if (d > 0) return `${d}D ${h}H`
-  if (h > 0) return `${h}H ${m}M`
-  return `${m}M`
-}
+export const clockText = (d: Date) =>
+  `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 
-export function clock(d: Date): string {
-  return d.toLocaleTimeString('en-GB', { hour12: false })
-}
+export const dateText = (d: Date) =>
+  `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}`
 
-export function dateLine(d: Date): string {
-  return d
-    .toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })
-    .toUpperCase()
+// Older config files shipped shouting labels; show them in sentence case.
+const OLD_LABELS: Record<string, string> = {
+  LOCK: 'Lock',
+  SHOT: 'Screenshot',
+  TERM: 'Terminal',
+  FILES: 'Files',
+  MUTE: 'Mute',
+  DESK: 'Desktop',
+  ROOT: 'Main disk',
 }
+export const tidyLabel = (label: string) => OLD_LABELS[label] ?? label

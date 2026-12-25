@@ -1,95 +1,87 @@
-# deckmon on Windows (dual boot)
+# DeckMon on Windows
 
-The dashboard runs as a tiny Go server on the Windows side and is reached from
-the phone over USB using `adb reverse` - no Wi-Fi, no firewall rules.
+The server runs on Windows and the phone reaches it over USB with
+`adb reverse`. No Wi-Fi and no firewall rule are needed, and no admin rights.
 
-## 1. Copy three files to Windows
+## Files
 
-Copy these into one folder, e.g. `C:\deckmon\`:
+Put these in one folder, for example `C:\deckmon`:
 
-| From (repo)             | To                       |
-| ----------------------- | ------------------------ |
-| `bin/deckmon.exe`       | `C:\deckmon\deckmon.exe` |
-| `scripts/start-deckmon.bat` | `C:\deckmon\start-deckmon.bat` |
-| `config.windows.json`   | `C:\deckmon\config.windows.json` |
+| File | Taken from |
+|------|------------|
+| `deckmon.exe` | `bin/deckmon.exe` |
+| `config.windows.json` | repository root |
+| `start-deckmon.bat` | `scripts/` |
+| `deckmon-launcher.vbs` | `scripts/` |
+| `deckmon-watchdog.ps1` | `scripts/` |
+| `adb.exe`, `AdbWinApi.dll`, `AdbWinUsbApi.dll` | Android platform-tools |
 
-`config.windows.json` is optional: without it the launcher falls back to
-`config.json` (Linux commands will not work there). The launcher also works
-straight from the repo layout (`scripts\start-deckmon.bat` with `..\bin\deckmon.exe`
-and `config.windows.json` at the repo root).
+Build `deckmon.exe` on Linux with `./scripts/build-web.sh` and then
+`./scripts/build-windows.sh`.
 
-## 2. Get adb
+`start-deckmon.bat` also finds `adb.exe` on `PATH` or in
+`%LOCALAPPDATA%\Android\Sdk\platform-tools`, but the watchdog only uses the one
+in its own folder.
 
-Install Android **platform-tools** (part of Android SDK, or the standalone
-platform-tools zip). The launcher looks for `adb.exe` on `PATH`, then at
-`%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`.
+## Phone
 
-Enable **USB debugging** on the phone and plug it in. The first time, accept
-the "Allow USB debugging?" prompt - **this authorization is required once per
-PC**. Verify with:
+Turn on USB debugging, connect the phone and accept the prompt. The prompt
+appears once per PC unless you copy an authorized adb key.
 
 ```bat
 adb devices
 ```
 
-It must list the phone as `device` (not `unauthorized`).
+The phone must be listed as `device`, not `unauthorized`.
 
-## 3. Run
+The scripts look for a phone of model CPH1933. For another phone, set
+`DECKMON_ADB_SERIAL` to its serial, for example with
+`setx DECKMON_ADB_SERIAL <serial>`, then log out and in.
 
-Double-click `start-deckmon.bat`. It:
+## Run
 
-1. runs `adb reverse tcp:8080 tcp:8080`,
-2. starts `deckmon.exe` minimized with `DECKMON_CONFIG` pointing at
-   `config.windows.json` (or `config.json`).
+`start-deckmon.bat` sets up once: it creates the tunnel, starts
+`deckmon.exe`, corrects the phone clock if it is more than two minutes off,
+reloads WallPanel and then starts the watchdog.
 
-On the phone open **http://localhost:8080**. The URL never changes between
-Linux and Windows: everything is tunnelled over USB to `127.0.0.1:8080`.
+`deckmon-launcher.vbs` starts the watchdog hidden. The watchdog runs the `.bat`
+once and then checks every ten seconds. It restarts `deckmon.exe` if it stops
+and recreates the tunnel after the phone is rebooted or replugged.
 
-`adb reverse` is cleared when the cable is unplugged, the phone reboots/reconnects,
-or adb restarts - just run the `.bat` again (or re-run the `adb reverse` line).
+Logs are written to `deckmon-start.log` and `deckmon-watchdog.log`.
 
-## 4. Optional: start at logon (Task Scheduler)
+## Start at login
 
-1. Task Scheduler -> **Create Task** (not "Basic Task").
-2. General: name `deckmon`, check **Run only when user is logged on**.
-3. Triggers: **New** -> Begin the task **At log on**.
-4. Actions: **New** -> Start a program ->
-   Program: `C:\deckmon\start-deckmon.bat`
-   Start in: `C:\deckmon`
-5. Conditions: uncheck "Start the task only if the computer is on AC power" if
-   this is a laptop/Deck.
+Copy `SETUP-AUTOSTART.bat` and `setup-autostart.ps1` from `windows-kit/` into
+the same folder and double-click the `.bat`. It puts a shortcut to
+`deckmon-launcher.vbs` in the Startup folder. If `adbkey` and `adbkey.pub` are
+in the folder, it also copies them to `%USERPROFILE%\.android`, replacing the
+key there.
 
-The phone must still be plugged in and authorized; the task only saves the
-double-click.
+## Buttons
 
-## Buttons / config notes
+These are the commands in `config.windows.json`:
 
-* `LOCK` - `rundll32.exe user32.dll,LockWorkStation`
-* `SHOT` - `explorer.exe ms-screenclip:` (Win+Shift+S snipping overlay)
-* `TERM` - `wt.exe` (Windows Terminal). If it is not installed, change `cmd`
-  to `powershell.exe`.
-* `FILES` - `cmd.exe /c start "" "%USERPROFILE%"` (cmd expands the env var;
-  `exec.Command` itself does not).
-* `MUTE` - PowerShell `SendKeys([char]173)`. This is a best-effort toggle and
-  can be flaky: it depends on which window has focus, so it may occasionally
-  miss. There is no dependency-free reliable mute API exposed to a console app.
-* `DESK` - PowerShell `Shell.Application.ToggleDesktop()` (show desktop).
-* Mounts: only `C:\` is listed. Add more entries to `mounts` as needed.
+| Button | Command |
+|--------|---------|
+| Lock | `rundll32.exe user32.dll,LockWorkStation` |
+| Screenshot | `explorer.exe ms-screenclip:` |
+| Terminal | `wt.exe`. Without Windows Terminal, change `cmd` to `powershell.exe`. |
+| Files | `cmd.exe /c start "" %USERPROFILE%` |
+| Mute | PowerShell sending the mute key. It depends on the focused window and can miss. |
+| Desktop | PowerShell `ToggleDesktop()` |
 
-## What Windows cannot report
+## What differs from Linux
 
-* **GPU temperature / fan / power / clocks**: WMI and the perf counters expose
-  none of these without vendor SDKs. GPU **usage** is the sum of 3D-engine
-  counters and is approximate (a busy compute job may show low usage); VRAM is
-  read from the driver registry key.
-* **CPU temperature**: read from the ACPI thermal zone
-  (`MSAcpi_ThermalZoneTemperature`) when the firmware exposes it. Many desktops
-  and some laptops report nothing (shown as `0`) or a motherboard value, not a
-  per-core diode.
-* **Media**: no `playerctl`, so the media card shows NO PLAYER on Windows.
-* **Load average**: not applicable, always `0`.
-* Per-adapter link speed / Wi-Fi signal are reported as `0`.
-* "Swap" is the Windows page file.
-
-No admin rights are required: the collector runs PowerShell with
-`-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand`.
+* No GPU temperature, fan speed, power or clock. GPU use is the sum of the 3D
+  engine counters, so a compute job can show as low use. Video memory shows the
+  total only.
+* CPU temperature comes from the ACPI thermal zone. Many PCs do not provide
+  one, and then no temperature is shown. Where there is one, it may be a
+  motherboard sensor.
+* The media panel says "Nothing playing".
+* There is no load average.
+* The `mounts` setting is ignored. The panel shows the first fixed drive.
+* The wallpaper is not read. Set `backdrop` to the path of an image, or keep
+  the built-in background.
+* Swap is the Windows page file.

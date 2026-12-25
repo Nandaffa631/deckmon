@@ -79,7 +79,7 @@ cat <<'MSG'
 Autostart installed.
   logs:    journalctl --user -u deckmon -u deckmon-adb -f
   stop:    systemctl --user disable --now deckmon deckmon-adb
-  refresh: ~/projects/deckmon/scripts/kiosk-refresh.sh
+  refresh: scripts/kiosk-refresh.sh
 
 The services start at login. For start-at-boot without login, run once:
   sudo loginctl enable-linger $USER

@@ -94,11 +94,19 @@ func wifiSignal(name string) int {
 		if len(fields) >= 4 {
 			v, err := strconv.ParseFloat(strings.TrimSuffix(fields[3], "."), 64)
 			if err == nil {
-				return int(v)
+				return plausibleSignal(int(v))
 			}
 		}
 	}
 	return 0
+}
+
+// plausibleSignal drops driver noise such as -246 dBm; 0 means unknown.
+func plausibleSignal(dbm int) int {
+	if dbm < -100 || dbm > -20 {
+		return 0
+	}
+	return dbm
 }
 
 func (c *Collector) readNet(dt float64) Net {

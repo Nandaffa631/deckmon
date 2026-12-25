@@ -11,7 +11,6 @@ import (
 	"log"
 	"os"
 	"os/exec"
-	"sort"
 	"sync"
 	"syscall"
 	"time"
@@ -20,7 +19,7 @@ import (
 	"deckmon/internal/config"
 )
 
-// PlayerctlPath is unused on Windows; the dashboard shows NO PLAYER.
+// PlayerctlPath is unused on Windows; the dashboard shows nothing playing.
 func PlayerctlPath() string { return "" }
 
 type Collector struct {
@@ -28,6 +27,8 @@ type Collector struct {
 
 	mu   sync.RWMutex
 	snap Snapshot
+
+	clients *demand
 
 	weatherMu sync.RWMutex
 	weather   *Weather
@@ -39,29 +40,62 @@ type Collector struct {
 func New(cfg config.Config) *Collector {
 	return &Collector{
 		cfg:      cfg,
+		clients:  newDemand(),
 		procPrev: map[int]float64{},
 	}
 }
 
+// Run keeps PowerShell alive only while a client is connected: it is by far the
+// heaviest thing this server does.
 func (c *Collector) Run(ctx context.Context) {
-	c.runStream(ctx)
+	for c.clients.wait(ctx) {
+		streamCtx, stop := context.WithCancel(ctx)
+		go func() {
+			t := time.NewTicker(5 * time.Second)
+			defer t.Stop()
+			for {
+				select {
+				case <-streamCtx.Done():
+					return
+				case <-t.C:
+					if !c.clients.active() {
+						stop()
+						return
+					}
+				}
+			}
+		}()
+		c.runStream(streamCtx)
+		stop()
+		c.reset()
+	}
+}
+
+// reset drops the old sample so a returning client never sees stale numbers.
+func (c *Collector) reset() {
+	c.mu.Lock()
+	c.snap = Snapshot{}
+	c.mu.Unlock()
+	c.procPrev = map[int]float64{}
+	c.procPrevAt = 0
 }
 
 func (c *Collector) RunWeather(ctx context.Context) {
 	if !c.cfg.Weather.Enabled {
 		return
 	}
-	c.refreshWeather(ctx)
-	t := time.NewTicker(10 * time.Minute)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-			c.refreshWeather(ctx)
-		}
-	}
+	weatherLoop(ctx, c.clients, c.refreshWeather)
+}
+
+// Snapshot never blocks on PowerShell; TS is 0 until the first sample arrives.
+func (c *Collector) Snapshot() Snapshot {
+	c.clients.poll()
+	return c.Latest()
+}
+
+// Subscribe keeps sampling alive and signals every new snapshot.
+func (c *Collector) Subscribe() (<-chan struct{}, func()) {
+	return c.clients.subscribe()
 }
 
 func (c *Collector) Latest() Snapshot {
@@ -313,6 +347,7 @@ func (c *Collector) ingest(line []byte) {
 	c.mu.Lock()
 	c.snap = snap
 	c.mu.Unlock()
+	c.clients.publish()
 }
 
 func (c *Collector) processes(raw []struct {
@@ -329,7 +364,7 @@ func (c *Collector) processes(raw []struct {
 		dt = 1
 	}
 
-	out := make([]Process, 0, len(raw))
+	out := make([]procSample, 0, len(raw))
 	current := make(map[int]float64, len(raw))
 	for _, p := range raw {
 		current[p.PID] = p.CPUSec
@@ -340,26 +375,17 @@ func (c *Collector) processes(raw []struct {
 		if cpu < 0.05 && p.MemMB < 1 {
 			continue
 		}
-		out = append(out, Process{
+		out = append(out, procSample{Process: Process{
 			PID:   p.PID,
 			Name:  p.Name,
 			CPU:   cpu,
 			MemMB: p.MemMB,
-		})
+		}})
 	}
 	c.procPrev = current
 	c.procPrevAt = now
 
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].CPU == out[j].CPU {
-			return out[i].MemMB > out[j].MemMB
-		}
-		return out[i].CPU > out[j].CPU
-	})
-	if len(out) > 5 {
-		out = out[:5]
-	}
-	return out
+	return busiest(out, 5)
 }
 
 func clampPct(v float64) float64 {

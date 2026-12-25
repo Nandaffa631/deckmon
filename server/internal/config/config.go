@@ -43,6 +43,10 @@ type Config struct {
 	Calendar Calendar `json:"calendar"`
 	Mounts   []Mount  `json:"mounts"`
 	Buttons  []Button `json:"buttons"`
+	// Backdrop is "desktop" (default), "none" or an image path.
+	Backdrop string `json:"backdrop,omitempty"`
+	// Dock "left" moves the keys to the other hand.
+	Dock string `json:"dock,omitempty"`
 }
 
 var (
@@ -85,11 +89,8 @@ func Load() error {
 	if c.Hostname == "" {
 		c.Hostname, _ = os.Hostname()
 	}
-	if c.Theme == "" {
-		c.Theme = "cyberpunk"
-	}
 	if len(c.Mounts) == 0 {
-		c.Mounts = []Mount{{Label: "ROOT", Path: "/"}}
+		c.Mounts = []Mount{{Label: "Main disk", Path: "/"}}
 	}
 
 	mu.Lock()
@@ -115,8 +116,8 @@ func (c Config) PublicButtons() []Button {
 	return out
 }
 
-func GetButton(id string) (Button, bool) {
-	c := Get()
+// Button finds a configured macro by id.
+func (c Config) Button(id string) (Button, bool) {
 	for _, b := range c.Buttons {
 		if b.ID == id {
 			return b, true

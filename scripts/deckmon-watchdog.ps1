@@ -10,7 +10,7 @@
 #
 # What this watchdog does (loop, every 10s):
 #   - keeps deckmon.exe alive and answering /api/health on the PC
-#   - when the CPH1933 (serial 267b9bee) is back in state "device" but the
+#   - when the CPH1933 is back in state "device" but the
 #     reverse tunnel is missing: recreate it, re-sync the phone clock
 #     (RTC resets to 2022 after battery death), wake + relaunch WallPanel
 #     so it does not stay stuck on its pre-tunnel error page
@@ -33,7 +33,10 @@ $ErrorActionPreference = 'Continue'
 $KIT    = $PSScriptRoot
 if (-not $KIT) { $KIT = 'C:\deckmon' }
 $ADB    = Join-Path $KIT 'adb.exe'
-$SERIAL = '267b9bee'
+# Phone to supervise. Set DECKMON_ADB_SERIAL to pin one device; otherwise the
+# first phone seen with model $MODEL is used.
+$MODEL  = 'CPH1933'
+$SERIAL = $env:DECKMON_ADB_SERIAL
 $EXE    = Join-Path $KIT 'deckmon.exe'
 $CFG    = Join-Path $KIT 'config.windows.json'
 $BAT    = Join-Path $KIT 'start-deckmon.bat'
@@ -47,7 +50,7 @@ function Write-WLog([string]$Msg) {
 }
 
 # ---- single instance -------------------------------------------------------
-$mutex = New-Object System.Threading.Mutex($false, 'Local\DeckmonWatchdog267b9bee')
+$mutex = New-Object System.Threading.Mutex($false, 'Local\DeckmonWatchdog')
 $acquired = $false
 try { $acquired = $mutex.WaitOne(0) } catch { $acquired = $false }
 if (-not $acquired) {
@@ -139,9 +142,21 @@ function Repair-Tunnel {
   Kiosk-Refresh
 }
 
+function Find-Serial {
+  # adb lists the model only for a phone it is authorized to talk to.
+  foreach ($line in ((Invoke-Adb @('devices', '-l')) -split "`n")) {
+    $t = $line.Trim() -split '\s+'
+    if ($t.Count -ge 2 -and $t -contains "model:$MODEL") { return $t[0] }
+  }
+  return $null
+}
+
 function Get-PhoneState {
   # returns device|offline|unauthorized|absent for our serial only
+  if (-not $script:SERIAL) { $script:SERIAL = Find-Serial }
   $devs = Invoke-Adb @('devices')
+  # no serial known yet: still report a phone that waits for the USB prompt
+  if (-not $SERIAL -and $devs -match '\sunauthorized') { return 'unauthorized' }
   foreach ($line in ($devs -split "`n")) {
     $t = $line.Trim() -split '\s+'
     if ($t.Count -ge 2 -and $t[0] -eq $SERIAL) { return $t[1] }
@@ -154,6 +169,7 @@ function Get-PresentUsbPid {
   # mode on the phone is e.g. Audio (18D1:2D02) / MIDI / Charge only.
   # adb cannot see it at all, so without this the log wrongly says
   # "phone not connected (off / cable out)" (seen 2026-12-11 01:22-01:42).
+  if (-not $SERIAL) { return $null }
   try {
     $d = Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue |
       Where-Object { $_.InstanceId -match [regex]::Escape($SERIAL) } |
@@ -164,7 +180,7 @@ function Get-PresentUsbPid {
 }
 
 # ---- initial setup via the proven one-shot bat -----------------------------
-Write-WLog "watchdog started pid=$PID poll=${POLL}s serial=$SERIAL"
+Write-WLog "watchdog started pid=$PID poll=${POLL}s serial=$(if ($SERIAL) { $SERIAL } else { 'auto' })"
 Write-WLog 'running start-deckmon.bat once for initial setup'
 try {
   # Do NOT use Start-Process -Wait here (cold-boot deadlock, seen

@@ -28,7 +28,7 @@ type openMeteo struct {
 
 func fetchWeather(ctx context.Context, cfg config.Weather) (*Weather, error) {
 	if cfg.Label == "" {
-		cfg.Label = "LOCAL"
+		cfg.Label = "Local"
 	}
 	u := fmt.Sprintf(
 		"https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"+
@@ -84,34 +84,34 @@ func clockPart(iso string) string {
 func weatherLabel(code int) string {
 	switch code {
 	case 0:
-		return "CLEAR"
+		return "Clear"
 	case 1:
-		return "MAINLY CLEAR"
+		return "Mainly clear"
 	case 2:
-		return "PARTLY CLOUDY"
+		return "Partly cloudy"
 	case 3:
-		return "OVERCAST"
+		return "Overcast"
 	case 45, 48:
-		return "FOG"
+		return "Fog"
 	case 51, 53, 55:
-		return "DRIZZLE"
+		return "Drizzle"
 	case 56, 57:
-		return "FREEZING DRIZZLE"
+		return "Freezing drizzle"
 	case 61, 63, 65:
-		return "RAIN"
+		return "Rain"
 	case 66, 67:
-		return "FREEZING RAIN"
+		return "Freezing rain"
 	case 71, 73, 75, 77:
-		return "SNOW"
+		return "Snow"
 	case 80, 81, 82:
-		return "RAIN SHOWERS"
+		return "Rain showers"
 	case 85, 86:
-		return "SNOW SHOWERS"
+		return "Snow showers"
 	case 95:
-		return "THUNDERSTORM"
+		return "Thunderstorm"
 	case 96, 99:
-		return "THUNDERSTORM"
+		return "Thunderstorm"
 	default:
-		return "UNKNOWN"
+		return "Unknown"
 	}
 }

@@ -1,12 +1,11 @@
 {
   "listen": "127.0.0.1:8080",
   "hostname": "",
-  "theme": "cyberpunk",
   "weather": {
     "enabled": true,
     "lat": -6.2088,
     "lon": 106.8456,
-    "label": "JAKARTA"
+    "label": "Jakarta"
   },
   "calendar": {
     "enabled": false,
@@ -14,12 +13,12 @@
     "max_events": 3
   },
   "mounts": [
-    { "label": "ROOT", "path": "/" }
+    { "label": "Main disk", "path": "/" }
   ],
   "buttons": [
     {
       "id": "lock",
-      "label": "LOCK",
+      "label": "Lock",
       "icon": "Lock",
       "color": "#ffb347",
       "cmd": "cinnamon-screensaver-command",
@@ -27,7 +26,7 @@
     },
     {
       "id": "shot",
-      "label": "SHOT",
+      "label": "Screenshot",
       "icon": "Camera",
       "color": "#7df9ff",
       "cmd": "gnome-screenshot",
@@ -35,7 +34,7 @@
     },
     {
       "id": "term",
-      "label": "TERM",
+      "label": "Terminal",
       "icon": "Terminal",
       "color": "#39ff88",
       "cmd": "gnome-terminal",
@@ -43,15 +42,15 @@
     },
     {
       "id": "files",
-      "label": "FILES",
+      "label": "Files",
       "icon": "Folder",
       "color": "#ff4fd8",
-      "cmd": "xdg-open",
-      "args": ["/home/nandaffa"]
+      "cmd": "sh",
+      "args": ["-c", "xdg-open \"$HOME\""]
     },
     {
       "id": "mute",
-      "label": "MUTE",
+      "label": "Mute",
       "icon": "VolumeX",
       "color": "#7df9ff",
       "cmd": "pactl",
@@ -59,7 +58,7 @@
     },
     {
       "id": "desk",
-      "label": "DESK",
+      "label": "Desktop",
       "icon": "Monitor",
       "color": "#ffb347",
       "cmd": "wmctrl",

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'preact/hooks'
 import type { Snapshot } from '../types'
 
 const RECONNECT_BASE_MS = 1000
@@ -7,28 +7,27 @@ const RECONNECT_MAX_MS = 5000
 const LOSS_GRACE_MS = 2700
 /** REST fallback cadence while the EventSource is down. */
 const POLL_INTERVAL_MS = 2000
-/** The server emits once a second; this much silence means the stream stalled. */
+/** The server sends every second or so; this much silence means a stall. */
 const STREAM_STALL_MS = 6000
-const MONITOR_INTERVAL_MS = 500
 
-export function useStats() {
+export function useStats(enabled = true) {
   const [stats, setStats] = useState<Snapshot | null>(null)
   const [connected, setConnected] = useState(false)
   const [linkLost, setLinkLost] = useState(false)
-  const [lastError, setLastError] = useState<string | null>(null)
-  const statsTsRef = useRef<number | null>(null)
 
   useEffect(() => {
+    if (!enabled) return
     let stopped = false
     let es: EventSource | null = null
     let reconnectTimer: number | null = null
-    let monitorTimer: number | null = null
+    let stallTimer = 0
+    let graceTimer: number | null = null
     let pollTimer: number | null = null
     let pollAbort: AbortController | null = null
     let pollGeneration = 0
     let attempt = 0
     let lastSignalAt = 0
-    let graceStartedAt: number | null = null
+    let lastTs = 0
     let streamEverLive = false
     let isConnected = false
     let isLost = false
@@ -45,7 +44,13 @@ export function useStats() {
       setLinkLost(lost)
     }
 
+    const clearGrace = () => {
+      if (graceTimer !== null) window.clearTimeout(graceTimer)
+      graceTimer = null
+    }
+
     const closeStream = () => {
+      window.clearTimeout(stallTimer)
       const current = es
       es = null
       if (!current) return
@@ -73,8 +78,7 @@ export function useStats() {
       Date.now() - lastSignalAt < STREAM_STALL_MS
 
     const markLive = (source: 'stream' | 'poll') => {
-      graceStartedAt = null
-      setLastError(null)
+      clearGrace()
       setLink(true)
       setLost(false)
       if (source === 'stream') {
@@ -85,13 +89,16 @@ export function useStats() {
     }
 
     const startGrace = () => {
-      if (stopped || !isConnected || graceStartedAt !== null) return
-      graceStartedAt = Date.now()
+      if (stopped || !isConnected || graceTimer !== null) return
+      graceTimer = window.setTimeout(markDown, LOSS_GRACE_MS)
     }
 
     const applySnapshot = (next: Snapshot, source: 'stream' | 'poll') => {
-      if (statsTsRef.current === null || next.ts >= statsTsRef.current) {
-        statsTsRef.current = next.ts
+      // ts 0: the collector has not sampled yet
+      if (!next.ts) return
+      // a jump far backwards means the PC clock was corrected
+      if (next.ts >= lastTs || lastTs - next.ts > 60) {
+        lastTs = next.ts
         setStats(next)
       }
       markLive(source)
@@ -115,6 +122,7 @@ export function useStats() {
       const controller = new AbortController()
       const generation = pollGeneration
       pollAbort = controller
+      const timeout = window.setTimeout(() => controller.abort(), 4000)
 
       try {
         const res = await fetch('/api/stats', {
@@ -131,6 +139,7 @@ export function useStats() {
         // was the only lifeline, start its grace period now.
         startGrace()
       } finally {
+        window.clearTimeout(timeout)
         if (pollAbort === controller) pollAbort = null
         if (!stopped && generation === pollGeneration && !streamHealthy()) {
           schedulePoll(POLL_INTERVAL_MS)
@@ -144,14 +153,11 @@ export function useStats() {
       schedulePoll(POLL_INTERVAL_MS)
     }
 
-    const markDown = () => {
+    function markDown() {
+      graceTimer = null
       if (stopped || !isConnected) return
-      graceStartedAt = null
       setLink(false)
-      if (streamEverLive) {
-        setLost(true)
-        setLastError('LINK LOST')
-      }
+      if (streamEverLive) setLost(true)
       startPolling()
     }
 
@@ -180,6 +186,13 @@ export function useStats() {
       scheduleReconnect()
     }
 
+    // Silence is a failure too; rearmed by every message instead of polled.
+    const heard = () => {
+      lastSignalAt = Date.now()
+      window.clearTimeout(stallTimer)
+      stallTimer = window.setTimeout(failStream, STREAM_STALL_MS)
+    }
+
     function connect() {
       if (stopped || es !== null) return
       if (reconnectTimer !== null) {
@@ -189,22 +202,22 @@ export function useStats() {
 
       const current = new EventSource('/api/stream')
       es = current
-      lastSignalAt = Date.now()
+      heard()
 
       current.onopen = () => {
         if (stopped || es !== current) return
-        lastSignalAt = Date.now()
+        heard()
         markLive('stream')
       }
 
       current.onmessage = (event) => {
         if (stopped || es !== current) return
-        lastSignalAt = Date.now()
+        heard()
         try {
           const next = JSON.parse(event.data) as Snapshot
           applySnapshot(next, 'stream')
         } catch {
-          setLastError('BAD DATA')
+          // a garbled message: the next one will do
         }
       }
 
@@ -247,19 +260,6 @@ export function useStats() {
     document.addEventListener('visibilitychange', handleVisibility)
 
     connect()
-    monitorTimer = window.setInterval(() => {
-      if (stopped) return
-      if (es !== null && Date.now() - lastSignalAt >= STREAM_STALL_MS) {
-        failStream()
-      }
-      if (
-        isConnected &&
-        graceStartedAt !== null &&
-        Date.now() - graceStartedAt >= LOSS_GRACE_MS
-      ) {
-        markDown()
-      }
-    }, MONITOR_INTERVAL_MS)
 
     return () => {
       stopped = true
@@ -272,12 +272,9 @@ export function useStats() {
         window.clearTimeout(reconnectTimer)
         reconnectTimer = null
       }
-      if (monitorTimer !== null) {
-        window.clearInterval(monitorTimer)
-        monitorTimer = null
-      }
+      clearGrace()
     }
-  }, [])
+  }, [enabled])
 
-  return { stats, connected, linkLost, lastError }
+  return { stats, connected, linkLost }
 }

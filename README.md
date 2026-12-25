@@ -1,263 +1,352 @@
-# DECKMON
+# DeckMon
 
-Dashboard system-info permanen untuk **Oppo A5 2020** yang dipakai sebagai layar
-monitor PC lewat kabel USB. Tanpa root, tanpa Wi-Fi/IP exposure.
+DeckMon turns an Android phone into a small system monitor for a PC. The phone
+sits next to the keyboard, connected by USB, and shows the clock, weather, CPU,
+GPU, memory, disk, network and media, plus a column of buttons that run
+commands on the PC.
 
-![DECKMON dashboard](docs/dashboard.png)
+The PC runs one Go program that serves the web page. The phone opens it in a
+kiosk browser through `adb reverse`, so it needs no root, no Wi-Fi and no open
+network port. It was built for an Oppo A5 2020 (720x1600, used in landscape)
+and Linux Mint with Cinnamon. A Windows version of the server covers dual boot.
 
-## Fitur
+![DeckMon dashboard](docs/dashboard.png)
 
-- **CPU** — total + 12 thread, frekuensi, load average, suhu `k10temp`
-- **GPU** — AMD RX 580 via sysfs: load, VRAM, suhu, fan RPM, power, clock
-- **Memory** — RAM, swap, top process
-- **Storage / Net** — disk root, suhu NVMe, RX/TX realtime, IP + signal Wi-Fi
-- **Jam & tanggal dari PC** — walau jam HP tidak pernah sync/NTP
-- **Cuaca** — Open-Meteo (default Jakarta), update tiap 10 menit
-- **Kalender** — month grid, hari ini di-highlight
-- **Media** — now playing + play/pause/next/prev via `playerctl` (MPRIS)
-- **Macro deck** — 6 tombol (lock, screenshot, terminal, files, mute, show desktop)
-- **Linux + Windows dual boot** — UI yang sama, collector auto menyesuaikan OS
-- Data realtime lewat **SSE 1 detik**, UI di-embed di binary Go (single file)
+## What is on the screen
 
-## Arsitektur
+| Column | Contents |
+|--------|----------|
+| Left | Clock, date and weather, the three busiest processes, disk, network |
+| Middle | CPU, GPU, memory |
+| Right | Media title and controls, six buttons |
 
-```
-HP (WallPanel kiosk)
-  └─ http://localhost:8080
-        │  adb reverse tcp:8080 tcp:8080 (USB)
-        ▼
-PC: deckmon (Go, listen 127.0.0.1:8080)
-  ├─ /proc, /sys/class/hwmon, /sys/class/drm  (Linux)
-  ├─ PowerShell + CIM (Windows)
-  ├─ playerctl (MPRIS)
-  └─ Open-Meteo HTTPS
-        └─ React UI (embedded, SSE /api/stream)
-```
+* CPU: total use, temperature, frequency, load, a 60 second graph and one bar
+  per thread.
+* GPU: use, temperature, fan speed, power, a 60 second graph and video memory.
+  On Linux it needs a driver that provides `gpu_busy_percent` in sysfs, such as
+  `amdgpu`.
+* Memory: used and total, and swap when it is above 1%.
+* Processes: processes with the same name are added together. The percentage is
+  of one core on Linux and of the whole CPU on Windows.
+* Disk: how full the first configured mount is and how much is free. The NVMe
+  temperature replaces the free space at 60 °C and above.
+* Network: wired or Wi-Fi, download and upload rate.
+* Weather: temperature and conditions from Open-Meteo, refreshed every ten
+  minutes.
 
-Tidak ada port yang dibuka ke jaringan. HP hanya bisa mengakses server lewat
-tunnel USB `adb reverse`.
+A sensor that is missing is left out instead of being shown as zero. Numbers
+turn amber when a temperature reaches 80 °C or when load, memory or disk use
+reaches 85%, and red at 90 °C.
 
-## Kebutuhan
+The clock and date come from the PC, so a phone with a wrong clock still shows
+the right time. The time zone is the phone's.
 
-- Linux Mint (X11/Cinnamon) — sudah teruji
-- Go (di mesin ini: `~/.local/share/go/bin/go`, versi 1.27.x)
-- Node 18+ / npm
-- Android platform-tools (`adb`)
-- `playerctl` untuk kartu media (opsional tetapi disarankan)
-- `wmctrl`, `gnome-screenshot`, `gnome-terminal`, `pactl` untuk macro default
+### Touch
 
-Semua bisa userspace; **tidak perlu root**.
+| Action | Result |
+|--------|--------|
+| Tap the date | Calendar for this month. Any tap closes it, and so does a 20 second wait. |
+| Tap a button | The command runs when the finger lifts. Slide off the button to cancel. |
+| Hold Lock for 0.6 seconds | Locks the PC. A short tap only shows "Hold". |
+| Previous, play/pause, next | Controls the media player on the PC. |
 
-## Build & jalankan (Linux)
+A button shows "Didn't run" when its command fails.
+
+The background is the PC's desktop wallpaper, darkened or lifted to suit its
+brightness. The panels, buttons and clock digits are drawn as glass that bends
+it. A finger on the screen becomes a drop that merges with nearby glass, and
+each tap sends one ripple. The canvas is redrawn only while something moves or
+the layout, clock or wallpaper changes. Without WebGL2 the same layout is drawn
+with plain CSS. The "reduce motion" setting turns off the drop, the ripples and
+the transitions.
+
+To limit image retention the whole screen moves a few pixels every three
+minutes. It is dimmed between 23:00 and 06:00.
+
+If the PC stops answering, the values are dimmed, the buttons are disabled and
+the screen says when the values were taken. After ten minutes only the clock is
+left.
+
+Text ignores Android's font size setting. This is deliberate: the layout is
+fitted to the screen, and larger text would break it.
+
+## Install on Linux
+
+You need:
+
+| Package | Used for |
+|---------|----------|
+| Go 1.27.5 or newer | building the server |
+| Node 18, 20 or 22 and newer, with npm | building the web page |
+| `adb` (Android platform-tools) | the USB tunnel |
+| `curl` | health checks in the autostart scripts |
+| `playerctl` (optional) | the media panel |
+| `ffmpeg` (optional) | a wallpaper in WebP format |
+| `cinnamon-screensaver-command`, `gnome-screenshot`, `gnome-terminal`, `xdg-open`, `pactl`, `wmctrl` | the six default buttons |
+
+Nothing here needs root once the packages are installed.
+
+Build and run from the repository root:
 
 ```bash
-cd ~/projects/deckmon
-./scripts/build-web.sh       # Vite -> server/web/dist
-./scripts/build-linux.sh     # Go  -> bin/deckmon (UI ter-embed)
-
+./scripts/build-web.sh       # web page into server/web/dist
+./scripts/build-linux.sh     # bin/deckmon, with the page embedded
 DECKMON_CONFIG="$PWD/config.json" ./bin/deckmon
-# buka http://127.0.0.1:8080
 ```
 
-Atau langsung install sebagai service:
+Then open http://127.0.0.1:8080 in a browser on the PC. The build scripts use
+`~/.local/share/go/bin/go` if it exists and `go` from `PATH` otherwise. Set
+`GO_BIN` to use another one.
+
+### Start at login
+
+Run `./scripts/build-web.sh` first, then:
 
 ```bash
 ./scripts/install-autostart.sh
 ```
 
-Script itu membuat dua unit `systemd --user`:
+The script stops whatever is using port 8080 and installs two `systemd --user`
+services:
 
-| Unit | Fungsi |
-|------|--------|
-| `deckmon.service` | server dashboard, `Restart=always` |
-| `deckmon-adb.service` | watchdog `adb reverse` + refresh kiosk setelah boot/replug |
-
-```bash
-journalctl --user -u deckmon -u deckmon-adb -f     # log
-systemctl --user restart deckmon                    # restart server
-systemctl --user disable --now deckmon deckmon-adb  # matikan autostart
-```
-
-Service jalan saat user login. Kalau ingin jalan sebelum login:
+| Service | What it does |
+|---------|--------------|
+| `deckmon.service` | runs the server and restarts it if it exits |
+| `deckmon-adb.service` | restores `adb reverse` after a reboot or replug and reloads the phone page |
 
 ```bash
-sudo loginctl enable-linger $USER   # opsional, butuh sudo sekali
+journalctl --user -u deckmon -u deckmon-adb -f      # logs
+systemctl --user restart deckmon                    # after editing config.json
+./scripts/uninstall-autostart.sh                    # remove both services
 ```
 
-## Setup HP (sekali saja)
+The services start when you log in. To start them at boot, before login, run
+`sudo loginctl enable-linger $USER` once.
 
-1. **Aktifkan USB debugging**, colok USB, lalu authorize:
-   ```bash
-   adb devices        # harus muncul "device"
-   ```
-2. **Install WallPanel** (kiosk browser open-source):
+## Phone setup
+
+1. Turn on USB debugging, connect the cable and accept the prompt on the phone.
+   `adb devices` must list it as `device`.
+
+2. Install the kiosk browser, [WallPanel](https://github.com/TheTimeWalker/wallpanel-android):
+
    ```bash
    curl -L -o /tmp/wallpanel.apk \
      https://github.com/TheTimeWalker/wallpanel-android/releases/download/v0.12.0/WallPanelApp-prod-universal-v0.12.0.apk
    adb install -r /tmp/wallpanel.apk
    ```
-3. **Buka WallPanel → Settings** (tombol kanan bawah), isi:
-   - **Dashboard URL**: `http://localhost:8080`
-   - **Open On Device Boot**: ON
-   - **Fullscreen**: ON
-   - **Prevent Screen Sleep**: ON
-   - **Settings Disabled**: ON (tombol setting melayang hilang)
-4. **Matikan dynamicSpot** — aplikasi dynamic island ini menggambar pill hitam
-   di atas jam:
-   ```bash
-   adb shell pm disable-user --user 0 com.jamworks.dynamicspot
-   ```
-5. **Jadikan WallPanel sebagai Home/launcher** supaya otomatis muncul saat boot:
-   ```bash
-   adb shell cmd package set-home-activity \
-     xyz.wallpanel.app/.ui.activities.BrowserActivityNative
-   ```
-6. **Terapkan semuanya / pulihkan kapan saja:**
+
+3. In the WallPanel settings, set:
+
+   | Setting | Value |
+   |---------|-------|
+   | Dashboard URL | `http://localhost:8080` |
+   | Open On Device Boot | on |
+   | Fullscreen | on |
+   | Prevent Screen Sleep | on |
+   | Settings Disabled | on, which hides the floating settings button |
+
+4. With the server running on the PC:
+
    ```bash
    ./scripts/kiosk-refresh.sh
    ```
-   Script ini: `adb reverse`, `svc power stayon true`, disable dynamicSpot,
-   set Home, lalu relaunch WallPanel.
 
-### Kalau tombol Settings sudah dihilangkan
+   It creates the tunnel, keeps the screen on while the phone is powered, makes
+   WallPanel the home app, restarts it, and disables `com.jamworks.dynamicspot`
+   if that app is installed, because it draws a black pill over the clock. Run
+   it again whenever the phone needs to be put back into dashboard mode.
 
-Buka lewat adb:
+With the settings button hidden, open the settings with:
 
 ```bash
 adb shell am start -n xyz.wallpanel.app/.ui.activities.SettingsActivity
 ```
 
-### Jam HP salah?
+If more than one Android device is connected, the scripts pick the only one
+with WallPanel installed. Set `DECKMON_ADB_SERIAL` to choose one yourself (the
+serial is shown by `adb devices`). For the service, add it with
+`systemctl --user edit deckmon-adb` as an `Environment=` line under
+`[Service]`. Set `ADB` if `adb` is somewhere unusual.
 
-Tidak masalah. UI memakai timestamp dari PC (`ts` di setiap snapshot), bukan
-jam Android. Tanggal/kalender juga ikut waktu PC.
+### Note on the phone used here
 
-## Windows dual boot
+Its swollen battery was removed and replaced with a charger module and a
+step-down converter. If you do the same, measure the output rail with a
+multimeter while USB is connected. It should not exceed about 4.2 V. Data goes
+through the phone's own USB-C port.
 
-Collector Windows memakai PowerShell/CIM (tanpa admin). UI, config, dan HP
-tetap sama — begitu PC boot ke Windows, header otomatis menampilkan
-`Microsoft Windows ...` dan metrik Windows.
+## Install on Windows
+
+Build the server on Linux:
 
 ```bash
-./scripts/build-windows.sh        # -> bin/deckmon.exe
+./scripts/build-web.sh
+./scripts/build-windows.sh     # bin/deckmon.exe
 ```
 
-Di Windows:
+Put these files in one folder on Windows, for example `C:\deckmon`:
 
-1. Copy `bin/deckmon.exe`, `config.windows.json`, dan
-   `scripts/start-deckmon.bat` (atau clone repo).
-2. Pastikan `adb.exe` ada di PATH atau di
-   `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`.
-3. Double-click `start-deckmon.bat`. Script menjalankan
-   `adb reverse tcp:8080 tcp:8080` lalu server.
-4. Autostart: buat shortcut `.bat` di
-   `shell:startup`, atau Task Scheduler → *At log on*.
+| File | Taken from |
+|------|------------|
+| `deckmon.exe` | `bin/` |
+| `config.windows.json` | repository root |
+| `start-deckmon.bat`, `deckmon-launcher.vbs`, `deckmon-watchdog.ps1` | `scripts/` |
+| `SETUP-AUTOSTART.bat`, `setup-autostart.ps1` | `windows-kit/` |
+| `adb.exe`, `AdbWinApi.dll`, `AdbWinUsbApi.dll` | Android platform-tools for Windows |
 
-Detail & batasan Windows: [`scripts/README-windows.md`](scripts/README-windows.md).
+Double-click `SETUP-AUTOSTART.bat`. It adds a shortcut to the Startup folder
+and starts the dashboard. The phone is set up the same way as for Linux, and it
+keeps the same URL when you switch operating systems.
 
-Batasan Windows: suhu/fan/power GPU tidak tersedia tanpa vendor SDK;
-suhu CPU hanya kalau firmware menyediakan ACPI thermal zone; kartu media
-menampilkan `NO PLAYER` (tidak ada padanan playerctl).
+The Windows scripts look for a phone of model CPH1933. For another phone, set
+`DECKMON_ADB_SERIAL` to its serial before logging in, for example with
+`setx DECKMON_ADB_SERIAL <serial>`.
 
-## Konfigurasi (`config.json`)
+The Windows server reports less than the Linux one:
 
-```jsonc
-{
-  "listen": "127.0.0.1:8080",
-  "hostname": "",                 // kosong = hostname PC
-  "theme": "cyberpunk",
-  "weather": {
-    "enabled": true,
-    "lat": -6.2088,               // Jakarta
-    "lon": 106.8456,
-    "label": "JAKARTA"
-  },
-  "mounts": [
-    { "label": "ROOT", "path": "/" }
-  ],
-  "buttons": [
-    {
-      "id": "lock",
-      "label": "LOCK",
-      "icon": "Lock",             // nama ikon lucide-react
-      "color": "#ffb347",
-      "cmd": "cinnamon-screensaver-command",
-      "args": ["-l"]
-    }
-  ]
-}
+* No GPU temperature, fan speed or power. GPU use comes from the 3D engine
+  counters only and is approximate.
+* CPU temperature only when the firmware provides an ACPI thermal zone.
+* No load average and no media panel. It always says "Nothing playing".
+* The wallpaper is not read. You get the built-in background, or the image
+  named in `backdrop`.
+* `mounts` is ignored. The panel shows the first fixed drive.
+
+More detail is in [scripts/README-windows.md](scripts/README-windows.md).
+
+## Configuration
+
+The server reads the first of these that exists: the file named by
+`DECKMON_CONFIG`, `$XDG_CONFIG_HOME/deckmon/config.json` (or
+`~/.config/deckmon/config.json`), and `config.json` in the current folder. It
+reads the file once, so restart it after a change.
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `listen` | `127.0.0.1:8080` | Address the server listens on. The scripts expect port 8080. |
+| `hostname` | the PC's name | Returned by `/api/config`. Not shown on screen. |
+| `backdrop` | `desktop` | `desktop` for the current Cinnamon wallpaper, `none` for the built-in background, or the absolute path of a JPG, PNG or WebP image. |
+| `dock` | right | `left` moves the media and button column to the left. |
+| `weather.enabled` | `false` | Turns weather on. It is on in the supplied files. |
+| `weather.lat`, `weather.lon` | `0` | Coordinates for the forecast. The supplied files use Jakarta. |
+| `weather.label` | `Local` | Name of the place, sent with the data. Not shown on screen. |
+| `mounts[].label`, `mounts[].path` | `Main disk`, `/` | Only the first one is shown. Linux only. |
+| `buttons[].id` | none | Name used in the action URL. |
+| `buttons[].label` | none | Text on the button. |
+| `buttons[].icon` | none | `Lock`, `Camera`, `Terminal`, `Folder`, `VolumeX` or `Monitor`. Anything else draws a circle. |
+| `buttons[].cmd`, `buttons[].args` | none | Program and arguments, run without a shell. |
+| `buttons[].confirm` | `false` | `true` means the button must be held for 0.6 seconds. |
+
+A button with the icon `Lock` or the id `lock` must always be held. To add an
+icon, edit `web/src/components/Keys.tsx`.
+
+The keys `theme`, `color` and `calendar` are accepted and ignored. The calendar
+on screen is a plain month view with no events. Labels from older files such as
+`LOCK` or `ROOT` are shown as "Lock" and "Main disk".
+
+## How it is built
+
+```
+phone: WallPanel opens http://localhost:8080
+   |   adb reverse tcp:8080 tcp:8080, over USB
+PC:  deckmon (Go), listening on 127.0.0.1:8080
+   |   Linux:   /proc, /sys/class/hwmon, /sys/class/drm, playerctl
+   |   Windows: PowerShell and CIM
+   |   weather: Open-Meteo over HTTPS
+   |   page:    Preact app embedded in the binary, updated by server-sent events
 ```
 
-- Ganti koordinat cuaca sesuai lokasi.
-- Tambah/kurangi mount disk di `mounts`.
-- Tombol macro bebas: `cmd` + `args` dijalankan langsung oleh server.
-- Ikon yang dikenali UI: `Lock`, `Camera`, `Terminal`, `Folder`, `VolumeX`,
-  `Monitor` (fallback: `Circle`). Tambah di
-  `web/src/components/MacroGrid.tsx` bila perlu.
+Statistics are collected only while a client is connected, or has asked for
+`/api/stats` in the last ten seconds. With no client the server reads nothing
+and fetches no weather, and on Windows the PowerShell process is stopped.
 
-`config.json` **tidak** pernah dikirim mentah ke klien — endpoint
-`/api/config` membuang `cmd`/`args`.
+| Path | Contents |
+|------|----------|
+| `server/cmd/deckmon` | program entry |
+| `server/internal/api` | HTTP, event stream, actions |
+| `server/internal/config` | configuration file |
+| `server/internal/stats` | Linux and Windows collectors |
+| `server/internal/wallpaper` | desktop wallpaper to a small JPEG |
+| `server/web` | embeds the built page |
+| `web/src/components` | the panels and buttons |
+| `web/src/glass` | animation engine and shaders |
+| `scripts` | build, autostart, phone and Windows scripts |
+| `windows-kit` | files for a ready-made Windows folder |
 
-## API
+### API
 
-| Method | Path | Keterangan |
-|--------|------|------------|
+| Method | Path | Result |
+|--------|------|--------|
 | GET | `/api/health` | health check |
-| GET | `/api/stats` | snapshot JSON |
-| GET | `/api/stream` | SSE snapshot tiap detik |
-| GET | `/api/config` | hostname, theme, tombol (tanpa command) |
-| POST | `/api/action/{id}` | jalankan macro |
-| POST | `/api/media/{action}` | `play-pause`, `play`, `pause`, `next`, `previous`, `stop` |
+| GET | `/api/stats` | one JSON snapshot |
+| GET | `/api/stream` | a snapshot about every second, as server-sent events |
+| GET | `/api/config` | hostname, theme, dock and buttons, without commands |
+| GET | `/api/wallpaper` | the scaled wallpaper, or 404 if there is none |
+| POST | `/api/action/{id}` | runs a button's command |
+| POST | `/api/media/{action}` | `play-pause`, `play`, `pause`, `next`, `previous` or `stop` |
+
+A `POST` needs the header `X-DeckMon: 1`, and its `Origin`, if present, must
+match `Host`. While the server listens on a loopback address, `Host` must also
+be a loopback name.
+
+```bash
+curl -X POST -H 'X-DeckMon: 1' http://127.0.0.1:8080/api/action/mute
+```
+
+The server watches a command for 700 ms. A non-zero exit in that time is a
+failure (HTTP 500). A command still running is taken as a success.
+
+There is no login. Keep `listen` on a loopback address: on a network address,
+anyone who can reach the port can read the statistics and run the buttons.
+
+### Development
+
+```bash
+cd web && npm run dev          # Vite on port 5173, /api proxied to 8080
+cd server && go vet ./... && go test ./...
+```
+
+Build the web page once before the Go commands, because the server embeds it.
+
+| Query | Effect |
+|-------|--------|
+| `?debug=1` | shows screen size, user agent, GL renderer and frame count |
+| `?demo=<state>` | example data: `still`, `press`, `ripple`, `drag`, `clock`, `hold`, `failed`, `hot`, `sheet`, `offline`, `lost`, `nomedia`, `nogpu`, `waiting` or `slow` |
+| `?gl=0` | forces the CSS version |
+| `?gl=soft` | allows software WebGL, for headless screenshots |
+
+Buttons tapped in a demo state still run the real commands.
 
 ## Troubleshooting
 
-| Gejala | Perbaikan |
-|--------|-----------|
-| WallPanel "Connection Error" | `./scripts/kiosk-refresh.sh`; cek `adb reverse --list` |
-| Dashboard tidak update setelah PC restart | tunggu watchdog (±10 dtk) atau `systemctl --user restart deckmon` |
-| Pill hitam menutupi jam | `adb shell pm disable-user --user 0 com.jamworks.dynamicspot` |
-| Tombol setting tidak ada | `adb shell am start -n xyz.wallpanel.app/.ui.activities.SettingsActivity` |
-| Media "NO PLAYER" | pastikan player mendukung MPRIS (Spotify/Firefox/Chromium) dan `playerctl` ada |
-| Layar mati sendiri | WallPanel → *Prevent Screen Sleep* ON; `svc power stayon true` |
-| Port 8080 dipakai proses lain | `fuser -k 8080/tcp` lalu `systemctl --user restart deckmon` |
+| Problem | What to do |
+|---------|------------|
+| WallPanel shows "Connection Error" | Run `./scripts/kiosk-refresh.sh` and check `adb reverse --list`. |
+| "Waiting for the PC" or "Check the USB cable" | Check the cable and `systemctl --user status deckmon`. |
+| No updates after a PC restart | Wait a few seconds for the watchdog, or `systemctl --user restart deckmon deckmon-adb`. |
+| "no kiosk device found" | Accept the debugging prompt, or set `DECKMON_ADB_SERIAL`. |
+| A button says "Didn't run" | Check that its command is installed, and read the server log. If it started after an update, reload the page in WallPanel. |
+| Media says "Nothing playing" | Install `playerctl` and use a player that supports MPRIS. |
+| The background is not the wallpaper | Check `gsettings get org.cinnamon.desktop.background picture-uri`. WebP needs `ffmpeg`. |
+| A black pill covers the clock | `adb shell pm disable-user --user 0 com.jamworks.dynamicspot` |
+| The phone screen turns off | Turn on Prevent Screen Sleep in WallPanel and run `./scripts/kiosk-refresh.sh`. |
+| Port 8080 is in use | `fuser -k 8080/tcp`, then `systemctl --user restart deckmon`. |
 
-## Struktur
+## Licences and credits
 
-```
-deckmon/
-├─ server/
-│  ├─ cmd/deckmon/main.go
-│  ├─ internal/api/          # HTTP + SSE + actions
-│  ├─ internal/config/       # config.json loader
-│  ├─ internal/stats/        # collector Linux + Windows
-│  └─ web/                   # go:embed dist
-├─ web/                      # Vite + React + TS
-│  └─ src/components/        # CpuCard, GpuCard, CalendarCard, MacroGrid, ...
-├─ scripts/
-│  ├─ build-web.sh
-│  ├─ build-linux.sh
-│  ├─ build-windows.sh
-│  ├─ install-autostart.sh
-│  ├─ adb-watchdog.sh
-│  ├─ kiosk-refresh.sh
-│  └─ start-deckmon.bat
-├─ docs/dashboard.png
-├─ config.json
-└─ config.windows.json
-```
+The page uses the Barlow and Barlow Semi Condensed fonts, under the SIL Open
+Font License 1.1. The licence text is in
+[web/public/OFL.txt](web/public/OFL.txt). The fonts are bundled, and the page
+loads nothing from a CDN.
 
-## Catatan hardware (penting)
+| Work | Licence |
+|------|---------|
+| [Preact](https://preactjs.com) | MIT |
+| [Lucide](https://lucide.dev) icons (`lucide-preact`) | ISC |
+| [WallPanel](https://github.com/TheTimeWalker/wallpanel-android), installed separately | Apache 2.0 |
+| [Open-Meteo](https://open-meteo.com) weather data | CC BY 4.0 |
 
-- Baterai sudah dilepas (menggembung) dan diganti charger module + stepdown.
-  **Ukur rail output dengan multimeter saat USB tersambung; jangan lebih dari
-  ~4.2 V.** HP melaporkan 4.22 V / 100% dengan charger 4.94 V — verifikasi
-  ulang di titik baterai.
-- Gunakan port USB-C bawah untuk data; jangan menarik arus berlebih dari port.
-- WallPanel + `svc power stayon true` menjaga layar tetap nyala selama kiosk
-  foreground.
-
-## Kredit
-
-Ide awal dari [`Tahsin005/cyberdeck`](https://github.com/Tahsin005/cyberdeck)
-(macro deck; tanpa lisensi — hanya referensi arsitektur). Kiosk browser:
-[WallPanel](https://github.com/TheTimeWalker/wallpanel-android).
+The idea of a macro deck came from
+[Tahsin005/cyberdeck](https://github.com/Tahsin005/cyberdeck), which has no
+licence and was used only as a reference for the architecture.

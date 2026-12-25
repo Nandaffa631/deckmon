@@ -7,3 +7,6 @@ windows-kit/deckmon.exe
 windows-kit/adbkey
 *.log
 *.zip
+windows-kit/adbkey*
+windows-kit/*.exe
+config.local.json

@@ -1,66 +1,74 @@
-DECKMON — Windows kit
+DECKMON - Windows kit
 =====================
 
-Dashboard yang sama seperti di Linux. HP tidak perlu diubah sama sekali:
-WallPanel tetap membuka http://localhost:8080, dan server Windows yang
-mengisi datanya lewat kabel USB (adb reverse).
+The same dashboard as on Linux. The phone needs no changes: WallPanel still
+opens http://localhost:8080, and the Windows server sends the data over the
+USB cable (adb reverse).
 
-CARA PASANG (sekali saja)
--------------------------
-1. Ekstrak seluruh isi ZIP ini ke  C:\deckmon
-   (jangan dijalankan langsung dari dalam ZIP / folder Downloads).
-2. Klik dua kali  SETUP-AUTOSTART.bat
-   - memasang shortcut otomatis di folder Startup Windows
-   - menyalin kunci adb yang sudah authorized, jadi HP biasanya tidak
-     akan menanyakan "Allow USB debugging" lagi
-   - langsung menjalankan deckmon
-3. Selesai. Setiap login Windows, dashboard otomatis jalan.
+INSTALL (once)
+--------------
+1. Extract the whole ZIP to  C:\deckmon
+   Do not run it from inside the ZIP or from the Downloads folder.
+2. Double-click  SETUP-AUTOSTART.bat
+   It does three things:
+   - adds a "deckmon" shortcut to the Windows Startup folder
+   - if adbkey and adbkey.pub are in this folder, copies them to
+     %USERPROFILE%\.android so the phone does not ask to allow USB
+     debugging again. This replaces any adb key already there.
+   - starts deckmon
+3. From now on the dashboard starts when you log in to Windows.
 
-PERSYARATAN
------------
-- Kabel USB tersambung ke port data HP.
-- USB debugging di HP tetap aktif.
-- Kalau Windows menampilkan "Windows protected your PC" saat menjalankan
-  file, klik "More info" -> "Run anyway". Bisa juga: klik kanan ZIP ->
-  Properties -> Unblock sebelum diekstrak.
+REQUIREMENTS
+------------
+- A USB cable to the phone's data port.
+- USB debugging turned on in the phone.
+- A phone of model CPH1933. For another phone, set the environment variable
+  DECKMON_ADB_SERIAL to its serial, for example with
+      setx DECKMON_ADB_SERIAL <serial>
+  then log out and in again. "adb devices" shows the serial.
+- If Windows says "Windows protected your PC", click "More info" and then
+  "Run anyway". You can also right-click the ZIP, choose Properties and tick
+  Unblock before extracting.
 
-YANG ADA DI FOLDER INI
-----------------------
-  deckmon.exe            server + UI (collector Windows)
-  config.windows.json    konfigurasi (cuaca, mount C:\, macro Windows)
-  start-deckmon.bat      adb reverse + start server + refresh kiosk
-  deckmon-launcher.vbs   menjalankan bat tanpa jendela console
-  setup-autostart.ps1    dipanggil oleh SETUP-AUTOSTART.bat
-  adb.exe + DLL          platform-tools Windows (tidak perlu install)
-  adbkey / adbkey.pub    kunci adb yang sudah authorized (JANGAN dibagikan)
-
-CARA PAKAI / PERINTAH
+WHAT IS IN THE FOLDER
 ---------------------
-- Jalankan manual: klik dua kali deckmon-launcher.vbs
-- Matikan: Task Manager -> cari deckmon.exe -> End task
-- Lepas autostart: hapus shortcut "deckmon" di
-  shell:startup   (Win+R -> ketik shell:startup -> Enter)
-- Ganti/update: timpa deckmon.exe dengan versi baru, lalu restart Windows
-  atau End task deckmon.exe dan jalankan launcher lagi.
+  deckmon.exe            server and web page
+  config.windows.json    settings (weather, Windows button commands)
+  start-deckmon.bat      adb reverse, start the server, reload the phone page
+  deckmon-watchdog.ps1   repairs the connection when the phone comes back
+  deckmon-launcher.vbs   starts the watchdog without a console window
+  SETUP-AUTOSTART.bat    one-time setup
+  setup-autostart.ps1    called by SETUP-AUTOSTART.bat
+  adb.exe and DLLs       Android platform-tools, no install needed
+  adbkey, adbkey.pub     authorized adb key. Do NOT share these.
+
+A git clone of the project does not contain deckmon.exe, adb.exe, the DLLs or
+the adb key. Build deckmon.exe and take adb from platform-tools.
+
+USE
+---
+- Start by hand: double-click deckmon-launcher.vbs
+- Stop: in Task Manager, first end the powershell.exe that runs
+  deckmon-watchdog.ps1, then end deckmon.exe. If the watchdog is still
+  running it starts deckmon.exe again.
+- Remove autostart: press Win+R, type shell:startup, press Enter and delete
+  the "deckmon" shortcut.
+- Update: stop deckmon as above, replace deckmon.exe and start the launcher.
 
 TROUBLESHOOTING
 ---------------
-- Dashboard tetap "Connection Error":
-  buka cmd di C:\deckmon, jalankan  adb devices
-  Kalau status "unauthorized": buka layar HP, tap "Allow".
-  Kalau kosong: cek kabel / driver USB Oppo.
-- Connection Error setelah HP mati/hidup lagi: sejak patch
-  2026-12-11 ini seharusnya pulih sendiri (watchdog membuat ulang
-  tunnel adb reverse + relaunch WallPanel). Cek deckmon-watchdog.log:
-  cari "REPAIR" dan "kiosk refreshed". Detail di
-  PATCH-PHONE-RESTART-2026-12-11.txt.
-- Kartu MEDIA menampilkan NO PLAYER: normal di Windows (tidak ada playerctl).
-- Suhu/fan/power GPU kosong: Windows tidak menyediakannya tanpa vendor SDK.
-  Suhu CPU hanya muncul kalau firmware menyediakan ACPI thermal zone.
-- Mau lihat log: jalankan start-deckmon.bat dari cmd (bukan VBS), error
-  akan tampil di jendela console.
+- The phone shows "Connection Error":
+  open cmd in C:\deckmon and run  adb devices
+  "unauthorized": unlock the phone and tap Allow.
+  Empty list: check the cable and the phone's USB driver.
+- After the phone is switched off and on again, the watchdog should restore
+  the connection by itself. Look for "REPAIR" and "kiosk refreshed" in
+  deckmon-watchdog.log.
+- The media panel says "Nothing playing": this is normal on Windows.
+- No GPU temperature, fan speed or power: the Windows server does not read
+  them. CPU temperature appears only if the firmware provides an ACPI thermal
+  zone.
+- Logs: deckmon-start.log and deckmon-watchdog.log, next to the scripts. To
+  watch the start live, run start-deckmon.bat from cmd.
 
-CATATAN
--------
-Header dashboard menampilkan nama OS yang sedang aktif. Pindah boot Linux
-<-> Windows tidak mengubah apa pun di HP; cukup server yang berjalan.
+Switching between Linux and Windows needs no change on the phone.
