@@ -77,7 +77,7 @@ You need:
 | Package | Used for |
 |---------|----------|
 | Go 1.27.5 or newer | building the server |
-| Node 18, 20 or 22 and newer, with npm | building the web page |
+| Node 18 or newer, with npm | building the web page |
 | `adb` (Android platform-tools) | the USB tunnel |
 | `curl` | health checks in the autostart scripts |
 | `playerctl` (optional) | the media panel |
@@ -241,7 +241,7 @@ reads the file once, so restart it after a change.
 A button with the icon `Lock` or the id `lock` must always be held. To add an
 icon, edit `web/src/components/Keys.tsx`.
 
-The keys `theme`, `color` and `calendar` are accepted and ignored. The calendar
+The keys `theme`, `color` and `calendar` in older files do nothing. The calendar
 on screen is a plain month view with no events. Labels from older files such as
 `LOCK` or `ROOT` are shown as "Lock" and "Main disk".
 
@@ -312,7 +312,7 @@ Build the web page once before the Go commands, because the server embeds it.
 | Query | Effect |
 |-------|--------|
 | `?debug=1` | shows screen size, user agent, GL renderer and frame count |
-| `?demo=<state>` | example data: `still`, `press`, `ripple`, `drag`, `clock`, `hold`, `failed`, `hot`, `sheet`, `offline`, `lost`, `nomedia`, `nogpu`, `waiting` or `slow` |
+| `?demo=<state>` | example data at rest for any name such as `still`, or in one of these states: `press`, `ripple`, `drag`, `clock`, `hold`, `failed`, `hot`, `sheet`, `offline`, `lost`, `nomedia`, `nogpu`, `waiting` or `slow` |
 | `?gl=0` | forces the CSS version |
 | `?gl=soft` | allows software WebGL, for headless screenshots |
 
