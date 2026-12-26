@@ -1,12 +1,11 @@
 {
   "listen": "127.0.0.1:8080",
   "hostname": "",
-  "theme": "cyberpunk",
   "weather": {
     "enabled": true,
     "lat": -6.2088,
     "lon": 106.8456,
-    "label": "JAKARTA"
+    "label": "Jakarta"
   },
   "calendar": {
     "enabled": false,
@@ -19,7 +18,7 @@
   "buttons": [
     {
       "id": "lock",
-      "label": "LOCK",
+      "label": "Lock",
       "icon": "Lock",
       "color": "#ffb347",
       "cmd": "rundll32.exe",
@@ -27,7 +26,7 @@
     },
     {
       "id": "shot",
-      "label": "SHOT",
+      "label": "Screenshot",
       "icon": "Camera",
       "color": "#7df9ff",
       "cmd": "explorer.exe",
@@ -35,7 +34,7 @@
     },
     {
       "id": "term",
-      "label": "TERM",
+      "label": "Terminal",
       "icon": "Terminal",
       "color": "#39ff88",
       "cmd": "wt.exe",
@@ -43,7 +42,7 @@
     },
     {
       "id": "files",
-      "label": "FILES",
+      "label": "Files",
       "icon": "Folder",
       "color": "#ff4fd8",
       "cmd": "cmd.exe",
@@ -51,7 +50,7 @@
     },
     {
       "id": "mute",
-      "label": "MUTE",
+      "label": "Mute",
       "icon": "VolumeX",
       "color": "#7df9ff",
       "cmd": "powershell.exe",
@@ -59,7 +58,7 @@
     },
     {
       "id": "desk",
-      "label": "DESK",
+      "label": "Desktop",
       "icon": "Monitor",
       "color": "#ffb347",
       "cmd": "powershell.exe",

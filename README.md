@@ -70,9 +70,18 @@ left.
 Text ignores Android's font size setting. This is deliberate: the layout is
 fitted to the screen, and larger text would break it.
 
+## Download
+
+The [releases page](https://github.com/Nandaffa631/deckmon/releases) has ready
+builds for 64-bit PCs, so Go and Node are not needed:
+
+* Linux: extract the `.tar.gz` where it should stay and run
+  `./scripts/install-autostart.sh`.
+* Windows: extract the `.zip` to `C:\deckmon` and follow `README-WINDOWS.txt`.
+
 ## Install on Linux
 
-You need:
+You need these (Go and Node only if you build it yourself):
 
 | Package | Used for |
 |---------|----------|
@@ -178,7 +187,7 @@ through the phone's own USB-C port.
 
 ## Install on Windows
 
-Build the server on Linux:
+Use the ZIP from the releases page, or build the server on Linux:
 
 ```bash
 ./scripts/build-web.sh

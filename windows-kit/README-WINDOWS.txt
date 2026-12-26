@@ -9,14 +9,18 @@ INSTALL (once)
 --------------
 1. Extract the whole ZIP to  C:\deckmon
    Do not run it from inside the ZIP or from the Downloads folder.
-2. Double-click  SETUP-AUTOSTART.bat
+2. If there is no adb.exe in the folder, download "SDK Platform-Tools for
+   Windows" from
+      https://developer.android.com/tools/releases/platform-tools
+   and copy adb.exe, AdbWinApi.dll and AdbWinUsbApi.dll into C:\deckmon
+3. Double-click  SETUP-AUTOSTART.bat
    It does three things:
    - adds a "deckmon" shortcut to the Windows Startup folder
    - if adbkey and adbkey.pub are in this folder, copies them to
      %USERPROFILE%\.android so the phone does not ask to allow USB
      debugging again. This replaces any adb key already there.
    - starts deckmon
-3. From now on the dashboard starts when you log in to Windows.
+4. From now on the dashboard starts when you log in to Windows.
 
 REQUIREMENTS
 ------------
@@ -39,11 +43,11 @@ WHAT IS IN THE FOLDER
   deckmon-launcher.vbs   starts the watchdog without a console window
   SETUP-AUTOSTART.bat    one-time setup
   setup-autostart.ps1    called by SETUP-AUTOSTART.bat
-  adb.exe and DLLs       Android platform-tools, no install needed
-  adbkey, adbkey.pub     authorized adb key. Do NOT share these.
+  adb.exe and DLLs       Android platform-tools, added by you in step 2
+  adbkey, adbkey.pub     optional authorized adb key. Do NOT share these.
 
-A git clone of the project does not contain deckmon.exe, adb.exe, the DLLs or
-the adb key. Build deckmon.exe and take adb from platform-tools.
+A git clone of the project does not contain deckmon.exe. Build it, or take it
+from the release ZIP.
 
 USE
 ---
@@ -53,7 +57,9 @@ USE
   running it starts deckmon.exe again.
 - Remove autostart: press Win+R, type shell:startup, press Enter and delete
   the "deckmon" shortcut.
-- Update: stop deckmon as above, replace deckmon.exe and start the launcher.
+- Update: stop deckmon as above, copy the files from the new ZIP over the old
+  ones and start the launcher. Keep your own config.windows.json if you
+  changed it.
 
 TROUBLESHOOTING
 ---------------
