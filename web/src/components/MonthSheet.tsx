@@ -1,9 +1,9 @@
 import { useEffect } from 'preact/hooks'
 import { MONTHS } from '../lib/format'
 
-const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
-/** A month on glass over the data. Any tap closes it, or 20 s without one. */
+/** The desktop's calendar on glass over the data. Any tap closes it, or 20 s without one. */
 export function MonthSheet({ now, onClose }: { now: Date; onClose: () => void }) {
   useEffect(() => {
     const close = window.setTimeout(onClose, 20_000)
@@ -18,28 +18,37 @@ export function MonthSheet({ now, onClose }: { now: Date; onClose: () => void })
 
   const year = now.getFullYear()
   const month = now.getMonth()
-  const blank = (new Date(year, month, 1).getDay() + 6) % 7
+  const lead = new Date(year, month, 1).getDay()
   const length = new Date(year, month + 1, 0).getDate()
+  const cells = Math.ceil((lead + length) / 7) * 7
 
   return (
     <div className="sheet" data-sheet role="dialog" aria-label={`${MONTHS[month]} ${year}`}>
-      <h2>
-        {MONTHS[month]} {year}
-      </h2>
+      <header className="line">
+        <h2>{MONTHS[month]}</h2>
+        <span className="year">{year}</span>
+      </header>
       <div className="month">
         {DAYS.map((d) => (
-          <span className="weekday" key={d}>
-            {d}
+          <span className="weekday" key={d} aria-label={d}>
+            {d[0]}
           </span>
         ))}
-        {Array.from({ length: blank }, (_, i) => (
-          <span key={`blank-${i}`} />
-        ))}
-        {Array.from({ length }, (_, i) => (
-          <span key={i} className={i + 1 === now.getDate() ? 'today' : ''}>
-            {i + 1}
-          </span>
-        ))}
+        {Array.from({ length: cells }, (_, i) => {
+          const day = new Date(year, month, i - lead + 1)
+          const other = day.getMonth() !== month
+          const today = !other && day.getDate() === now.getDate()
+          return (
+            <span
+              key={i}
+              className={other ? 'other' : today ? 'today' : ''}
+              aria-hidden={other || undefined}
+              aria-current={today ? 'date' : undefined}
+            >
+              {day.getDate()}
+            </span>
+          )
+        })}
       </div>
     </div>
   )

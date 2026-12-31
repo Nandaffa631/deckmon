@@ -16,9 +16,13 @@ and Linux Mint with Cinnamon. A Windows version of the server covers dual boot.
 
 | Column | Contents |
 |--------|----------|
-| Left | Clock, date and weather, the three busiest processes, disk, network |
-| Middle | CPU, GPU, memory |
+| Left | A clock card with date and weather, and a card with the three busiest processes, disk and network |
+| Middle | A card each for CPU, GPU and memory |
 | Right | Media title and controls, six buttons |
+
+It is made to sit next to a desktop in the same style: the Inter typeface, neutral
+clear glass, and one colour per measure. CPU is blue, GPU orange, memory green,
+disk purple and the CPU thermometer pink.
 
 * CPU: total use, temperature, frequency, load, a 60 second graph and one bar
   per thread.
@@ -28,15 +32,16 @@ and Linux Mint with Cinnamon. A Windows version of the server covers dual boot.
 * Memory: used and total, and swap when it is above 1%.
 * Processes: processes with the same name are added together. The percentage is
   of one core on Linux and of the whole CPU on Windows.
-* Disk: how full the first configured mount is and how much is free. The NVMe
-  temperature replaces the free space at 60 °C and above.
+* Disk: how full the first configured mount is and how much is free, in decimal
+  gigabytes. The NVMe temperature replaces the free space at 60 °C and above.
 * Network: wired or Wi-Fi, download and upload rate.
 * Weather: temperature and conditions from Open-Meteo, refreshed every ten
   minutes.
 
-A sensor that is missing is left out instead of being shown as zero. Numbers
-turn amber when a temperature reaches 80 °C or when load, memory or disk use
-reaches 85%, and red at 90 °C.
+A sensor that is missing is left out instead of being shown as zero. Colour on a
+meter or a line says which measure it is; colour on a number says look at it.
+Numbers turn yellow when a temperature reaches 80 °C or when load, memory or disk
+use reaches 85%, and red at 90 °C. A thread's bar gets lighter at 85%.
 
 The clock and date come from the PC, so a phone with a wrong clock still shows
 the right time. The time zone is the phone's.
@@ -45,20 +50,24 @@ the right time. The time zone is the phone's.
 
 | Action | Result |
 |--------|--------|
-| Tap the date | Calendar for this month. Any tap closes it, and so does a 20 second wait. |
+| Tap the clock card | Calendar for this month. Any tap closes it, and so does a 20 second wait. |
 | Tap a button | The command runs when the finger lifts. Slide off the button to cancel. |
-| Hold Lock for 0.6 seconds | Locks the PC. A short tap only shows "Hold". |
+| Hold Lock for 0.6 seconds | Locks the PC. A ring round the finger shows how far it is. A short tap only shows "Hold". |
 | Previous, play/pause, next | Controls the media player on the PC. |
 
 A button shows "Didn't run" when its command fails.
 
-The background is the PC's desktop wallpaper, darkened or lifted to suit its
-brightness. The panels, buttons and clock digits are drawn as glass that bends
-it. A finger on the screen becomes a drop that merges with nearby glass, and
-each tap sends one ripple. The canvas is redrawn only while something moves or
-the layout, clock or wallpaper changes. Without WebGL2 the same layout is drawn
-with plain CSS. The "reduce motion" setting turns off the drop, the ripples and
-the transitions.
+The background is the PC's desktop wallpaper, turned down a little when it is
+bright. If the desktop shows a live scene from the Glass Wallpaper extension, the
+phone shows a still of that scene, by day with a light Cinnamon theme and by night
+otherwise. The cards and buttons are drawn as glass that bends the picture. The
+glass never gets brighter than its text can stand, whatever the wallpaper is.
+
+A finger on the screen becomes a drop that merges with nearby glass, and the
+button under it gives way. The canvas is redrawn only while something moves or the
+layout or wallpaper changes; new values and the clock do not redraw it. Without
+WebGL2 the same layout is drawn with plain CSS. The "reduce motion" setting turns
+off the drop and the transitions.
 
 To limit image retention the whole screen moves a few pixels every three
 minutes. It is dimmed between 23:00 and 06:00.
@@ -235,7 +244,7 @@ reads the file once, so restart it after a change.
 |-----|---------|---------|
 | `listen` | `127.0.0.1:8080` | Address the server listens on. The scripts expect port 8080. |
 | `hostname` | the PC's name | Returned by `/api/config`. Not shown on screen. |
-| `backdrop` | `desktop` | `desktop` for the current Cinnamon wallpaper, `none` for the built-in background, or the absolute path of a JPG, PNG or WebP image. |
+| `backdrop` | `desktop` | `desktop` for the current Cinnamon wallpaper or live scene, `none` for the built-in background, or the absolute path of a JPG, PNG or WebP image. |
 | `dock` | right | `left` moves the media and button column to the left. |
 | `weather.enabled` | `false` | Turns weather on. It is on in the supplied files. |
 | `weather.lat`, `weather.lon` | `0` | Coordinates for the forecast. The supplied files use Jakarta. |
@@ -248,7 +257,8 @@ reads the file once, so restart it after a change.
 | `buttons[].confirm` | `false` | `true` means the button must be held for 0.6 seconds. |
 
 A button with the icon `Lock` or the id `lock` must always be held. To add an
-icon, edit `web/src/components/Keys.tsx`.
+icon, draw it in `web/src/components/icons.tsx` and name it in `Keys.tsx` next to
+it.
 
 The keys `theme`, `color` and `calendar` in older files do nothing. The calendar
 on screen is a plain month view with no events. Labels from older files such as
@@ -321,7 +331,7 @@ Build the web page once before the Go commands, because the server embeds it.
 | Query | Effect |
 |-------|--------|
 | `?debug=1` | shows screen size, user agent, GL renderer and frame count |
-| `?demo=<state>` | example data at rest for any name such as `still`, or in one of these states: `press`, `ripple`, `drag`, `clock`, `hold`, `failed`, `hot`, `sheet`, `offline`, `lost`, `nomedia`, `nogpu`, `waiting` or `slow` |
+| `?demo=<state>` | example data at rest for any name such as `still`, or in one of these states: `press`, `drag`, `clock`, `hold`, `failed`, `hot`, `sheet`, `offline`, `lost`, `nomedia`, `nogpu`, `bare`, `waiting` or `slow` |
 | `?gl=0` | forces the CSS version |
 | `?gl=soft` | allows software WebGL, for headless screenshots |
 
@@ -337,22 +347,22 @@ Buttons tapped in a demo state still run the real commands.
 | "no kiosk device found" | Accept the debugging prompt, or set `DECKMON_ADB_SERIAL`. |
 | A button says "Didn't run" | Check that its command is installed, and read the server log. If it started after an update, reload the page in WallPanel. |
 | Media says "Nothing playing" | Install `playerctl` and use a player that supports MPRIS. |
-| The background is not the wallpaper | Check `gsettings get org.cinnamon.desktop.background picture-uri`. WebP needs `ffmpeg`. |
+| The background is not the wallpaper | Check `gsettings get org.cinnamon.desktop.background picture-uri`, and for a live scene `~/.config/glass-wallpaper/state.json`. WebP needs `ffmpeg`. |
 | A black pill covers the clock | `adb shell pm disable-user --user 0 com.jamworks.dynamicspot` |
 | The phone screen turns off | Turn on Prevent Screen Sleep in WallPanel and run `./scripts/kiosk-refresh.sh`. |
 | Port 8080 is in use | `fuser -k 8080/tcp`, then `systemctl --user restart deckmon`. |
 
 ## Licences and credits
 
-The page uses the Barlow and Barlow Semi Condensed fonts, under the SIL Open
+The page uses the [Inter](https://rsms.me/inter/) typeface, under the SIL Open
 Font License 1.1. The licence text is in
-[web/public/OFL.txt](web/public/OFL.txt). The fonts are bundled, and the page
-loads nothing from a CDN.
+[web/public/OFL.txt](web/public/OFL.txt). The font is bundled, and the page loads
+nothing from a CDN.
 
 | Work | Licence |
 |------|---------|
 | [Preact](https://preactjs.com) | MIT |
-| [Lucide](https://lucide.dev) icons (`lucide-preact`) | ISC |
+| [Fontsource](https://fontsource.org) packaging of Inter (`@fontsource-variable/inter`) | OFL 1.1 |
 | [WallPanel](https://github.com/TheTimeWalker/wallpanel-android), installed separately | Apache 2.0 |
 | [Open-Meteo](https://open-meteo.com) weather data | CC BY 4.0 |
 

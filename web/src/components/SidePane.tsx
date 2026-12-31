@@ -1,16 +1,29 @@
-import { ArrowDown, ArrowUp } from 'lucide-preact'
+import type { ComponentChildren } from 'preact'
 import { DISK_TEMP, fullTone, tempTone } from '../lib/constants'
-import { rate, size, tidyLabel } from '../lib/format'
+import { diskSize, rate, size, tidyLabel } from '../lib/format'
 import type { NetIface, Snapshot } from '../types'
-import { Figure, Meter } from './bits'
+import { Meter } from './bits'
+import { Down, Up } from './icons'
 
 // Containers, bridges and tunnels are not "the network" a person means.
 const VIRTUAL = /^(docker|br-|veth|virbr|tun|tap|tailscale|vethernet|loopback)/i
 
+/** '' while there is no connection. */
 function networkName(interfaces: NetIface[] | null): string {
   const real = interfaces?.find((i) => i.up && i.ip && !VIRTUAL.test(i.name))
-  if (!real) return 'Offline'
+  if (!real) return ''
   return /^(wl|wi-?fi)|wireless/i.test(real.name) ? 'Wi-Fi' : 'Wired'
+}
+
+function Rate({ icon, bytes }: { icon: ComponentChildren; bytes: number }) {
+  const [value, unit] = rate(bytes)
+  return (
+    <span className="rate">
+      {icon}
+      {value}
+      <small>{unit}</small>
+    </span>
+  )
 }
 
 export function SidePane({ stats, morph }: { stats: Snapshot; morph?: string }) {
@@ -19,57 +32,49 @@ export function SidePane({ stats, morph }: { stats: Snapshot; morph?: string }) 
   const network = networkName(stats.net.interfaces)
 
   return (
-    <div className="pane side" data-glass="pane" data-id="side" data-morph={morph}>
+    <section className="pane side" data-glass="pane" data-id="pane:side" data-morph={morph}>
       <div className="data">
-        <header>
+        <header className="line">
           <h2>Busiest</h2>
-          <span>{stats.host.os === 'windows' ? '% of CPU' : '% of one core'}</span>
+          <span className="note">{stats.host.os === 'windows' ? '% of CPU' : '% of one core'}</span>
         </header>
-        <ol className="processes">
+        <ol className="table">
           {(stats.processes ?? []).slice(0, 3).map((p) => (
             <li key={p.pid}>
               <span className="name">{p.name}</span>
-              <span className="used">{size(p.memMB * 1024 * 1024)}</span>
-              <span className="share">{Math.round(p.cpu)}%</span>
+              <span className="note">{size(p.memMB * 1024 * 1024)}</span>
+              <span className="value">{Math.round(p.cpu)}%</span>
             </li>
           ))}
         </ol>
-        <div className="pair">
-          <section>
-            {disk && (
-              <>
-                <header>
-                  <h2>{tidyLabel(disk.label)}</h2>
-                </header>
-                <Figure size="l" value={Math.round(disk.percent)} unit="%" tone={fullTone(disk.percent)} />
-                <Meter value={disk.percent} tone={fullTone(disk.percent)} />
+        <div className="rest">
+          {disk && (
+            <div className="gauge disk">
+              <div className="table">
+                <span className="label">{tidyLabel(disk.label)}</span>
                 {nvme && nvme.value >= DISK_TEMP ? (
-                  <span className={tempTone(nvme.value)}>NVMe {Math.round(nvme.value)} °C</span>
+                  <span className={`note ${tempTone(nvme.value)}`}>NVMe {Math.round(nvme.value)}°</span>
                 ) : (
-                  <span>{size(disk.free)} free</span>
+                  <span className="note">{diskSize(disk.free)} free</span>
                 )}
-              </>
-            )}
-          </section>
-          <section>
-            <header>
-              <h2>{network}</h2>
-            </header>
-            {network !== 'Offline' && (
+                <span className={`value ${fullTone(disk.percent)}`}>{Math.round(disk.percent)}%</span>
+              </div>
+              <Meter value={disk.percent} tone={fullTone(disk.percent)} />
+            </div>
+          )}
+          <div className="network">
+            <span className="label">{network || 'Network'}</span>
+            {!network ? (
+              <span className="note">Offline</span>
+            ) : (
               <>
-                <p className="rate">
-                  <ArrowDown aria-label="Down" />
-                  {rate(stats.net.rxBps)}
-                </p>
-                <p className="rate">
-                  <ArrowUp aria-label="Up" />
-                  {rate(stats.net.txBps)}
-                </p>
+                <Rate icon={<Down label="Down" />} bytes={stats.net.rxBps} />
+                <Rate icon={<Up label="Up" />} bytes={stats.net.txBps} />
               </>
             )}
-          </section>
+          </div>
         </div>
       </div>
-    </div>
+    </section>
   )
 }

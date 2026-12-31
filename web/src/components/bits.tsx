@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'preact/hooks'
 import type { Sample } from '../hooks/useHistory'
+import { tempTone } from '../lib/constants'
 import type { Tone } from '../lib/constants'
+import { Thermometer } from './icons'
 
 const clamp = (v: number) => Math.min(100, Math.max(0, v || 0))
 
@@ -14,11 +16,13 @@ function useEase(value: number) {
   return ease ? 'transform .2s cubic-bezier(.2,.8,.2,1)' : 'none'
 }
 
+// The fill slides under its track instead of being stretched, so its end stays
+// round at every value.
 export function Meter({ value, tone = '' }: { value: number; tone?: Tone }) {
   const transition = useEase(value)
   return (
     <span className={`meter ${tone}`}>
-      <i style={{ transform: `scaleX(${clamp(value) / 100})`, transition }} />
+      <i style={{ transform: `translateX(${clamp(value) - 100}%)`, transition }} />
     </span>
   )
 }
@@ -26,27 +30,60 @@ export function Meter({ value, tone = '' }: { value: number; tone?: Tone }) {
 export function Column({ value }: { value: number }) {
   const transition = useEase(value)
   return (
-    <span className={`column ${value >= 85 ? 'hot' : ''}`}>
-      <i style={{ transform: `scaleY(${Math.max(4, clamp(value)) / 100})`, transition }} />
+    <span className={`column ${value >= 85 ? 'busy' : ''}`}>
+      <i style={{ transform: `translateY(${100 - Math.max(6, clamp(value))}%)`, transition }} />
     </span>
   )
 }
 
-export function Figure({
+/** The desktop's row: what it is on the left, how much on the right, the meter under both. */
+export function Gauge({
+  label,
+  note,
   value,
-  unit,
-  size,
+  of,
+  percent,
   tone = '',
+  title,
 }: {
-  value: string | number
-  unit?: string
-  size: 'xl' | 'l' | 'm'
+  label: string
+  note?: string | false
+  value: string
+  of?: string
+  percent?: number
   tone?: Tone
+  title?: boolean
 }) {
   return (
-    <span className={`figure ${size} ${tone}`}>
-      {value}
-      {unit ? <small>{unit}</small> : null}
+    <div className="gauge">
+      <div className="line">
+        {title ? <h2>{label}</h2> : <span className="label">{label}</span>}
+        {note && <span className="note">{note}</span>}
+        <span className={`value ${tone}`}>
+          {value}
+          {of && <small> {of}</small>}
+        </span>
+      </div>
+      {percent !== undefined && <Meter value={percent} tone={tone} />}
+    </div>
+  )
+}
+
+export function Load({ value, tone }: { value: number; tone: Tone }) {
+  return (
+    <span className={`load ${tone}`}>
+      {Math.round(value)}
+      <small>%</small>
+    </span>
+  )
+}
+
+export function Temperature({ celsius }: { celsius: number }) {
+  const shown = Math.round(celsius)
+  return (
+    <span className={`temperature ${tempTone(celsius)}`} role="img" aria-label={`${shown} °C`}>
+      <Thermometer />
+      {shown}°
     </span>
   )
 }

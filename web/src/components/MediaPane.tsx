@@ -1,8 +1,8 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { Pause, Play, SkipBack, SkipForward } from 'lucide-preact'
 import { post } from '../lib/api'
 import type { Media } from '../types'
+import { Next, Pause, Play, Previous } from './icons'
 import { usePress } from './usePress'
 
 function Transport({
@@ -80,33 +80,33 @@ export function MediaPane({ media, disabled }: { media: Media; disabled: boolean
   const none = !media.available || disabled
 
   return (
-    <div className="pane media" data-glass="pane" data-id="media">
+    <section className="pane media" data-glass="pane" data-id="pane:media">
       <div className="data">
-        <p className="title">{media.available ? media.title || media.player : 'Nothing playing'}</p>
-        <p className={`artist ${failed ? 'fault' : ''}`} aria-live="polite">
+        <h2>{media.available ? media.title || media.player : 'Nothing playing'}</h2>
+        <p className={`note ${failed ? 'fault' : ''}`} aria-live="polite">
           {failed ? "Didn't run" : media.available ? media.artist : ''}
         </p>
+        <div className="transport">
+          <Transport label="Previous" disabled={none} onRun={() => send('previous')}>
+            <Previous />
+          </Transport>
+          <Transport
+            label={playing ? 'Pause' : 'Play'}
+            disabled={none}
+            onRun={() => {
+              setGuess(playing ? 'Paused' : 'Playing')
+              window.clearTimeout(timers.current.guess)
+              timers.current.guess = window.setTimeout(() => setGuess(null), 2500)
+              void send('play-pause')
+            }}
+          >
+            {playing ? <Pause /> : <Play />}
+          </Transport>
+          <Transport label="Next" disabled={none} onRun={() => send('next')}>
+            <Next />
+          </Transport>
+        </div>
       </div>
-      <div className="transport">
-        <Transport label="Previous" disabled={none} onRun={() => send('previous')}>
-          <SkipBack />
-        </Transport>
-        <Transport
-          label={playing ? 'Pause' : 'Play'}
-          disabled={none}
-          onRun={() => {
-            setGuess(playing ? 'Paused' : 'Playing')
-            window.clearTimeout(timers.current.guess)
-            timers.current.guess = window.setTimeout(() => setGuess(null), 2500)
-            void send('play-pause')
-          }}
-        >
-          {playing ? <Pause /> : <Play />}
-        </Transport>
-        <Transport label="Next" disabled={none} onRun={() => send('next')}>
-          <SkipForward />
-        </Transport>
-      </div>
-    </div>
+    </section>
   )
 }

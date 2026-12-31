@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
-  <!-- An m whose three legs are three live levels. -->
-  <defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a4047"/><stop offset="1" stop-color="#1b1f23"/></linearGradient></defs>
-  <rect x="14" y="14" width="228" height="228" rx="54" fill="url(#t)"/>
-  <path d="M70 192V121A29 29 0 0 1 128 121V192M128 121A29 29 0 0 1 186 121V192" fill="none" stroke="#5c646d" stroke-width="34" stroke-linecap="round"/>
-  <path d="M70 192V152M186 192V174" fill="none" stroke="#fff" stroke-width="34" stroke-linecap="round"/>
-  <path d="M128 192V123" fill="none" stroke="#ffb52e" stroke-width="34" stroke-linecap="round"/>
+  <!-- An m whose three legs are three live levels: CPU, GPU and memory. -->
+  <rect x="14" y="14" width="228" height="228" rx="54" fill="#2b2c31"/>
+  <path d="M70 192V121A29 29 0 0 1 128 121V192M128 121A29 29 0 0 1 186 121V192" fill="none" stroke="#5d5f66" stroke-width="34" stroke-linecap="round"/>
+  <path d="M70 192V152" fill="none" stroke="#0a84ff" stroke-width="34" stroke-linecap="round"/>
+  <path d="M128 192V123" fill="none" stroke="#ff9f0a" stroke-width="34" stroke-linecap="round"/>
+  <path d="M186 192V174" fill="none" stroke="#30d158" stroke-width="34" stroke-linecap="round"/>
 </svg>

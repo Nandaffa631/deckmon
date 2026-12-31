@@ -1,14 +1,14 @@
 import type { RefObject } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { Camera, Check, Circle, Folder, Lock, Monitor, Terminal, VolumeX } from 'lucide-preact'
-import type { LucideIcon } from 'lucide-preact'
 import type { GlassEngine } from '../glass/engine'
 import { post } from '../lib/api'
 import { tidyLabel } from '../lib/format'
 import type { Button } from '../types'
+import { Camera, Check, Circle, Folder, Lock, Monitor, Mute, Terminal } from './icons'
+import type { Icon } from './icons'
 import { usePress } from './usePress'
 
-const ICONS: Record<string, LucideIcon> = { Camera, Folder, Lock, Monitor, Terminal, VolumeX }
+const ICONS: Record<string, Icon> = { Camera, Folder, Lock, Monitor, Terminal, VolumeX: Mute }
 
 const HOLD_MS = 600
 const REPEAT_MS = 500
@@ -129,7 +129,7 @@ function Key({
     },
   })
 
-  const Icon = phase === 'done' ? Check : (ICONS[button.icon] ?? Circle)
+  const Picture = phase === 'done' ? Check : (ICONS[button.icon] ?? Circle)
   const label =
     phase === 'failed'
       ? "Didn't run"
@@ -147,12 +147,11 @@ function Key({
       className={`key ${phase} ${down ? 'down' : ''}`}
       data-glass="key"
       data-id={button.id}
-      data-hold={needsHold ? '' : undefined}
       aria-disabled={disabled || undefined}
       {...handlers}
     >
       <span className="face" data-face>
-        <Icon aria-hidden="true" />
+        <Picture />
         <span aria-live="polite">{label}</span>
       </span>
     </button>

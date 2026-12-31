@@ -1,4 +1,4 @@
-import { blur, cover, MAX_RIPPLES, MAX_SHAPES, procedural, scene, vertex } from './shaders'
+import { blur, cover, MAX_SHAPES, procedural, scene, vertex } from './shaders'
 
 // Canvas pixels per CSS px. The glass is soft by nature; text is DOM and stays
 // at full resolution.
@@ -7,34 +7,28 @@ const MAX_SCALE = 1.25
 export interface SceneData {
   unit: number
   exposure: number
-  night: number
+  dim: number
   count: number
   rect: Float32Array
   form: Float32Array
   skin: Float32Array
-  hold: Float32Array
+  live: Float32Array
   drop: [number, number, number]
-  ripples: Float32Array
-  glyphRect: [number, number, number, number]
-  glyphAlpha: number
-  scrim: [number, number, number, number]
+  held: number
 }
 
 export function emptyScene(): SceneData {
   return {
     unit: 1,
-    exposure: 0.6,
-    night: 0,
+    exposure: 1,
+    dim: 1,
     count: 0,
     rect: new Float32Array(MAX_SHAPES * 4),
     form: new Float32Array(MAX_SHAPES * 4),
     skin: new Float32Array(MAX_SHAPES * 4),
-    hold: new Float32Array(MAX_SHAPES),
+    live: new Float32Array(MAX_SHAPES * 2),
     drop: [0, 0, 0],
-    ripples: new Float32Array(MAX_RIPPLES * 3),
-    glyphRect: [0, 0, 1, 1],
-    glyphAlpha: 0,
-    scrim: [0, 0, 1, 1],
+    held: 0,
   }
 }
 
@@ -55,19 +49,13 @@ export class Renderer {
   private sharp!: Target
   private soft!: Target
   private softSwap!: Target
-  private far!: Target
-  private farSwap!: Target
   private image: HTMLImageElement | null = null
-  private glyph: WebGLTexture
 
   private constructor(
     private gl: WebGL2RenderingContext,
     private canvas: HTMLCanvasElement,
     private programs: Record<'cover' | 'procedural' | 'blur' | 'scene', Program>,
-  ) {
-    this.glyph = this.texture()
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, 1, 1, 0, gl.RGBA, gl.FLOAT, new Float32Array([100, 0, 1, 0]))
-  }
+  ) {}
 
   /** Returns null when the device cannot do it; the CSS fallback takes over. */
   static create(canvas: HTMLCanvasElement, strict: boolean): Renderer | null {
@@ -155,13 +143,11 @@ export class Renderer {
     if (this.canvas.width === w && this.canvas.height === h && this.sharp) return
     this.canvas.width = w
     this.canvas.height = h
-    for (const t of [this.sharp, this.soft, this.softSwap, this.far, this.farSwap]) this.drop(t)
-    const div = (n: number) => [Math.max(1, w >> n), Math.max(1, h >> n)] as const
+    for (const t of [this.sharp, this.soft, this.softSwap]) this.drop(t)
+    const quarter = [Math.max(1, w >> 2), Math.max(1, h >> 2)] as const
     this.sharp = this.target(w, h)
-    this.soft = this.target(...div(2))
-    this.softSwap = this.target(...div(2))
-    this.far = this.target(...div(3))
-    this.farSwap = this.target(...div(3))
+    this.soft = this.target(...quarter)
+    this.softSwap = this.target(...quarter)
     this.paintBackdrop()
   }
 
@@ -202,23 +188,17 @@ export class Renderer {
       this.pass(this.programs.procedural, this.sharp)
     }
 
-    const b = this.programs.blur
-    const gauss = (a: Target, swap: Target) => {
-      this.pass(b, swap, a.tex, [1 / a.w, 0])
-      this.pass(b, a, swap.tex, [0, 1 / a.h])
-    }
-    this.pass(b, this.soft, this.sharp.tex)
-    gauss(this.soft, this.softSwap)
-    this.pass(b, this.far, this.soft.tex)
-    gauss(this.far, this.farSwap)
-    gauss(this.far, this.farSwap)
-  }
+    // smaller copies for the steep edges
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, this.sharp.tex)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+    gl.generateMipmap(gl.TEXTURE_2D)
 
-  setGlyph(data: Float32Array, w: number, h: number) {
-    const gl = this.gl
-    gl.activeTexture(gl.TEXTURE3)
-    gl.bindTexture(gl.TEXTURE_2D, this.glyph)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.FLOAT, data)
+    // the same softness as the desktop's glass
+    const { blur } = this.programs
+    this.pass(blur, this.soft, this.sharp.tex)
+    this.pass(blur, this.softSwap, this.soft.tex, [1 / this.soft.w, 0])
+    this.pass(blur, this.soft, this.softSwap.tex, [0, 1 / this.soft.h])
   }
 
   draw(s: SceneData) {
@@ -227,8 +207,8 @@ export class Renderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     gl.viewport(0, 0, this.canvas.width, this.canvas.height)
     gl.useProgram(p.id)
-    const units = [this.sharp.tex, this.soft.tex, this.far.tex, this.glyph]
-    const names = ['uSharp', 'uSoft', 'uBlur', 'uGlyph']
+    const units = [this.sharp.tex, this.soft.tex]
+    const names = ['uSharp', 'uSoft']
     units.forEach((tex, i) => {
       gl.activeTexture(gl.TEXTURE0 + i)
       gl.bindTexture(gl.TEXTURE_2D, tex)
@@ -238,17 +218,14 @@ export class Renderer {
     gl.uniform1f(p.loc('uScale'), this.scale)
     gl.uniform1f(p.loc('uUnit'), s.unit)
     gl.uniform1f(p.loc('uExposure'), s.exposure)
-    gl.uniform1f(p.loc('uNight'), s.night)
+    gl.uniform1f(p.loc('uDim'), s.dim)
     gl.uniform1i(p.loc('uCount'), s.count)
     gl.uniform4fv(p.loc('uRect'), s.rect)
     gl.uniform4fv(p.loc('uForm'), s.form)
     gl.uniform4fv(p.loc('uSkin'), s.skin)
-    gl.uniform1fv(p.loc('uHold'), s.hold)
+    gl.uniform2fv(p.loc('uLive'), s.live)
     gl.uniform3f(p.loc('uDrop'), ...s.drop)
-    gl.uniform3fv(p.loc('uRipple'), s.ripples)
-    gl.uniform4f(p.loc('uGlyphRect'), ...s.glyphRect)
-    gl.uniform1f(p.loc('uGlyphAlpha'), s.glyphAlpha)
-    gl.uniform4f(p.loc('uScrim'), ...s.scrim)
+    gl.uniform1f(p.loc('uHeld'), s.held)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
   }
 }

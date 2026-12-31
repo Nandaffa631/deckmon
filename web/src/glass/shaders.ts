@@ -1,9 +1,6 @@
 // All textures keep row 0 at the top of the screen, so only the final pass flips.
 
-export const MAX_SHAPES = 16
-export const MAX_RIPPLES = 3
-/** Seconds a ripple lives. */
-export const RIPPLE_LIFE = 0.85
+export const MAX_SHAPES = 20
 
 export const vertex = `#version 300 es
 void main() {
@@ -69,231 +66,208 @@ void main() {
 }`
 
 /**
- * The whole screen: wallpaper, then every pane, key, numeral and the finger as
- * one signed-distance field. Units are CSS pixels, y down.
+ * The whole screen: wallpaper, then every pane, key and the finger as one
+ * signed-distance field. Units are CSS pixels, y down.
+ *
+ * It is the desktop's glass: neutral and light, a thin bright rim, and a domed
+ * body that bends the picture a little everywhere and hard at the lip.
  */
 export const scene = `${head}
 #define MAX_SHAPES ${MAX_SHAPES}
-#define RIPPLES ${MAX_RIPPLES}
 uniform float uScale;                 // canvas px per CSS px
 uniform float uUnit;                  // layout scale (rem / 16)
-uniform sampler2D uSharp, uSoft, uBlur, uGlyph;
+uniform sampler2D uSharp, uSoft;
 uniform int uCount;
 uniform vec4 uRect[MAX_SHAPES];       // centre, half size
-uniform vec4 uForm[MAX_SHAPES];       // radius, bevel, strength, frost
-uniform vec4 uSkin[MAX_SHAPES];       // tint, lift, press, fault
-uniform float uHold[MAX_SHAPES];
+uniform vec4 uForm[MAX_SHAPES];       // corner, bevel, strength, frost
+uniform vec4 uSkin[MAX_SHAPES];       // tint, brightest, press, fault
+uniform vec2 uLive[MAX_SHAPES];       // how far held; 1 while it flows elsewhere
 uniform vec3 uDrop;                   // centre, radius
-uniform vec3 uRipple[RIPPLES];        // centre, age in seconds (< 0 is off)
-uniform vec4 uGlyphRect;              // x, y, w, h
-uniform float uGlyphAlpha;
-uniform float uExposure;
-uniform float uNight;                 // 1 from late evening to morning
-uniform vec4 uScrim;                  // centre, radii
+uniform float uHeld;                  // progress of a key being held
+uniform float uExposure;              // of the wallpaper
+uniform float uDim;                   // of everything, at night
 
-const vec3 TINT = vec3(0.071, 0.082, 0.094);
-const vec3 ATTENTION = vec3(0.949, 0.706, 0.353);
-const vec3 FAULT = vec3(1.0, 0.561, 0.510);
+const vec3 BODY = vec3(0.44, 0.445, 0.46);
+const vec3 PROGRESS = vec3(0.24, 0.62, 1.0);
+const vec3 FAULT = vec3(1.0, 0.45, 0.41);
+const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 const vec2 LIGHT = vec2(-0.555, -0.832);  // from the top left
+const vec2 SHADOW = vec2(1.0, 5.0);       // offset, down
+const float KNEE = 0.15;
 
-const vec2 SHADOW = vec2(3.0, 7.0);        // offset, down and right
-
-struct Field { float d; vec2 n; vec4 form; vec4 skin; vec4 rim; };
+struct Field { float d; vec2 n; vec2 dome; vec4 form; vec4 skin; vec4 rim; };
 
 // Smooth union. The same weight blends the materials, so two merging shapes
 // flow into one another instead of showing a seam.
-void merge(inout Field f, float d, vec2 n, vec4 form, vec4 skin, vec4 rim, float k) {
+void merge(inout Field f, float d, vec2 n, vec2 dome, vec4 form, vec4 skin, vec4 rim, float k) {
   float t = clamp(0.5 + 0.5 * (f.d - d) / k, 0.0, 1.0);
   float h = max(k - abs(f.d - d), 0.0) / k;
   f.d = min(f.d, d) - h * h * k * 0.25;
   f.n = mix(f.n, n, t);
+  f.dome = mix(f.dome, dome, t);
   f.form = mix(f.form, form, t);
   f.skin = mix(f.skin, skin, t);
   f.rim = mix(f.rim, rim, t);
 }
 
-vec3 pick(vec2 p, float frost) {
-  vec2 uv = p * uScale / uSize;
-  if (frost <= 0.0) return texture(uSharp, uv).rgb;
-  if (frost < 0.5) return mix(texture(uSharp, uv).rgb, texture(uSoft, uv).rgb, frost * 2.0);
-  return mix(texture(uSoft, uv).rgb, texture(uBlur, uv).rgb, frost * 2.0 - 1.0);
-}
+vec3 sharp(vec2 p, float level) { return textureLod(uSharp, p * uScale / uSize, level).rgb; }
+vec3 soft(vec2 p) { return texture(uSoft, p * uScale / uSize).rgb; }
 
-// Keeps the numerals readable even on a white wallpaper.
-float dim(vec2 p) {
-  float s = 1.0 - smoothstep(0.25, 1.25, length((p - uScrim.xy) / uScrim.zw));
-  return uExposure * (1.0 - 0.38 * s);
+// White text stays readable over any picture: above the knee the glass gets
+// brighter ever more slowly and stops short of the given top.
+vec3 legible(vec3 c, float top) {
+  float l = dot(c, LUMA);
+  if (l <= KNEE) return c;
+  float room = max(top - KNEE, 0.001);
+  return c * (KNEE + room * (1.0 - exp(-(l - KNEE) / room))) / l;
 }
 
 void main() {
-  vec2 view = uSize / uScale;
   vec2 p = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y) / uScale;
 
   float dropLen = length(p - uDrop.xy);
   float wet = uDrop.z / (46.0 * uUnit);
-  // Shapes only run together near the finger; elsewhere they stay apart.
+  // Shapes only run together near the finger, or on their way into one another;
+  // at rest they stay apart.
   float reach = dropLen / (70.0 * uUnit);
-  float k = (4.0 + 34.0 * wet * exp(-reach * reach)) * uUnit;
+  float near = (1.0 + 36.0 * wet * exp(-reach * reach)) * uUnit;
 
   // The shadow is its own plain union: derived from the blended field it would
   // crease wherever the nearest shape changes.
   vec2 cast_ = SHADOW * uUnit;
   float shadow = 1e4;
 
-  Field f = Field(1e4, vec2(0.0, -1.0), vec4(16.0, 20.0, 1.0, 0.0), vec4(0.6, 0.0, 0.0, 0.0), vec4(0.0));
+  Field f = Field(1e4, vec2(0.0, -1.0), vec2(0.0), vec4(16.0, 20.0, 1.0, 0.0), vec4(0.3, 0.3, 0.0, 0.0), vec4(0.0));
 
   for (int i = 0; i < MAX_SHAPES; i++) {
     if (i >= uCount) break;
+    float k = near + 26.0 * uUnit * uLive[i].y;
     vec2 v = p - uRect[i].xy;
     vec2 away = abs(v) - uRect[i].zw;
-    if (max(away.x, away.y) > 48.0 * uUnit) continue;
+    if (max(away.x, away.y) > 64.0 * uUnit) continue;   // past the widest merge
+    // the desktop's corner: a fourth-power curve that leaves the sides gently
     float r = uForm[i].x;
     vec2 q = away + r;
     vec2 s = vec2(v.x < 0.0 ? -1.0 : 1.0, v.y < 0.0 ? -1.0 : 1.0);
-    float m = max(q.x, q.y);
-    float d;
-    vec2 n;
-    if (m > 0.0) {
-      vec2 c = max(q, 0.0);
-      float l = length(c);
-      d = l - r;
-      n = s * c / max(l, 1e-4);
-    } else {
-      d = m - r;
-      // blend the two faces so the crease along the diagonal stays soft
-      vec2 w = exp(q / 6.0);
-      n = s * w / length(w);
+    float d = max(q.x, q.y) - r;
+    vec2 n = q.x > q.y ? vec2(s.x, 0.0) : vec2(0.0, s.y);
+    if (min(q.x, q.y) > 0.0) {
+      vec2 c = q / r;
+      vec2 c2 = c * c;
+      d = (sqrt(sqrt(dot(c2, c2))) - 1.0) * r;
+      n = s * normalize(c2 * c + 1e-5);
     }
-    vec2 sq = abs(v - cast_) - uRect[i].zw + r;
-    shadow = min(shadow, length(max(sq, 0.0)) + min(max(sq.x, sq.y), 0.0) - r);
+    if (d < -uForm[i].y - k) {
+      // well inside a pane nothing else can reach this pixel
+      f = Field(d, n, v / uRect[i].zw, uForm[i], uSkin[i], vec4(0.0));
+      break;
+    }
+    vec2 sq = abs(v - cast_) - uRect[i].zw + r * 0.65;
+    shadow = min(shadow, length(max(sq, 0.0)) + min(max(sq.x, sq.y), 0.0) - r * 0.65);
+    if (d > f.d + k) continue;        // too far behind to show
+    // a hold key lights as far round as it has been held
     float fault = uSkin[i].w;
-    float amount = clamp(uSkin[i].z, 0.0, 1.0);
-    // a hold key lights only as far round as it has been held (-1: not yet)
-    if (uHold[i] != 0.0) amount = step(fract(atan(v.x, -v.y) / 6.2831853), uHold[i]);
-    amount = max(amount, fault);
-    merge(f, d, n, uForm[i], uSkin[i], vec4(mix(ATTENTION, FAULT, fault), amount), k);
+    float amount = uLive[i].x > 0.0 ? step(fract(atan(v.x, -v.y) / 6.2831853), uLive[i].x) : 0.0;
+    merge(f, d, n, v / uRect[i].zw, uForm[i], uSkin[i], vec4(mix(PROGRESS, FAULT, fault), max(amount, fault)), k);
   }
 
   float lens = 0.0;
   if (uDrop.z > 0.5) {
-    float q = dropLen / uDrop.z;
-    lens = max(0.0, 1.0 - q * q);
-  }
-
-  float numeral = 0.0;
-  float strokes = 1e4;                // distance to the figures as seen
-  if (uGlyphAlpha > 0.001) {
-    vec2 local = p - uGlyphRect.xy;
-    vec2 inside = clamp(local, vec2(0.0), uGlyphRect.zw);
-    float out_ = length(local - inside);
-    if (out_ < 48.0 * uUnit) {
-      vec4 g = texture(uGlyph, inside / uGlyphRect.zw);
-      // fading numerals shrink away rather than turning into ghosts
-      float d = g.r + out_ + (1.0 - uGlyphAlpha) * 14.0 * uUnit;
-      float before = f.d;
-      merge(f, d, normalize(g.gb + vec2(0.0, -1e-4)), vec4(12.0, 9.0 * uUnit, 21.0 * uUnit, 0.18),
-            vec4(0.0), vec4(0.0), k);
-      numeral = clamp(0.5 + 0.5 * (before - d) / k, 0.0, 1.0);
-      // under the finger the figures are magnified, not smeared into the drop
-      vec2 bent = clamp(local - (p - uDrop.xy) * lens * 0.3, vec2(0.0), uGlyphRect.zw);
-      strokes = lens > 0.0 ? texture(uGlyph, bent / uGlyphRect.zw).r + out_ : d;
-      vec2 from = local - cast_;
-      vec2 near = clamp(from, vec2(0.0), uGlyphRect.zw);
-      shadow = min(shadow, texture(uGlyph, near / uGlyphRect.zw).r + length(from - near)
-                           + (1.0 - uGlyphAlpha) * 14.0 * uUnit);
+    if (dropLen < uDrop.z + 60.0 * uUnit) {
+      float q = dropLen / uDrop.z;
+      lens = max(0.0, 1.0 - q * q);
+      vec2 n = (p - uDrop.xy) / max(dropLen, 1e-4);
+      merge(f, dropLen - uDrop.z, n, vec2(0.0), vec4(0.0, uDrop.z * 0.8, 30.0 * uUnit * wet, 0.0),
+            vec4(0.05, 0.75, 0.0, 0.0), vec4(0.0), near);
+      shadow = min(shadow, length(p - cast_ - uDrop.xy) - uDrop.z);
     }
-  }
-
-  if (uDrop.z > 0.5) {
-    vec2 n = (p - uDrop.xy) / max(dropLen, 1e-4);
-    merge(f, dropLen - uDrop.z, n, vec4(0.0, uDrop.z * 0.8, 30.0 * uUnit * wet, 0.0),
-          vec4(0.04, 0.02, 0.0, 0.0), vec4(0.0), k);
-    shadow = min(shadow, length(p - cast_ - uDrop.xy) - uDrop.z);
-  }
-
-  // one ring per tap: it shoves the glass outwards and back
-  vec2 wave = vec2(0.0);
-  float crest = 0.0;
-  float slope = 0.0;                  // lit on one side, shaded on the other
-  for (int i = 0; i < RIPPLES; i++) {
-    float age = uRipple[i].z;
-    if (age < 0.0) continue;
-    vec2 v = p - uRipple[i].xy;
-    float l = max(length(v), 1.0);
-    float x = (l - (20.0 + age * 1150.0) * uUnit) / (26.0 * uUnit);
-    if (abs(x) > 3.0) continue;
-    float fade = 1.0 - age / ${RIPPLE_LIFE.toFixed(2)};
-    float env = exp(-x * x) * fade * fade;
-    wave += v / l * (-x * env * 34.0 * uUnit);
-    crest += exp(-4.0 * (x - 0.3) * (x - 0.3)) * fade * fade;
-    slope += dot(v / l, LIGHT) * -x * env;
   }
 
   float cover_ = clamp(0.5 - f.d * uScale, 0.0, 1.0);
   vec3 col = vec3(0.0);
 
   if (cover_ < 1.0) {
-    float shade = 0.40 * (1.0 - smoothstep(-7.0 * uUnit, 17.0 * uUnit, shadow));
-    col = pick(p - wave * 0.3, 0.0) * dim(p) * (1.0 - shade) + crest * 0.10 + slope * 0.09;
+    float shade = 0.26 * (1.0 - smoothstep(-6.0 * uUnit, 15.0 * uUnit, shadow));
+    col = sharp(p, 0.0) * uExposure * (1.0 - shade);
   }
 
   if (cover_ > 0.0) {
-    vec2 n = f.n / max(length(f.n), 1e-4);
     float depth = max(-f.d, 0.0);
     float t = clamp(depth / max(f.form.y, 1.0), 0.0, 1.0);
-    float edge = (1.0 - t) * (1.0 - t);
-    vec2 off = -n * edge * f.form.z + wave;
-    // the finger is a magnifier on whatever it touches, and clears its frost
-    off -= (p - uDrop.xy) * lens * 0.42;
-    float frost = f.form.w * smoothstep(0.1, 1.0, t) * (1.0 - lens * 0.85);
-
     vec3 c;
-    float split = edge * clamp(f.form.z / (24.0 * uUnit), 0.0, 1.4);
-    if (split > 0.06) {
-      // the colours part a little where the glass is steep
-      c = vec3(pick(p + off * 1.16, frost).r, pick(p + off, frost).g, pick(p + off * 0.84, frost).b);
+    if (t >= 1.0 && lens <= 0.0) {
+      // the wide middle of a pane: one lookup
+      vec2 at = p - f.dome * 7.0 * uUnit;
+      c = soft(at);
+      if (f.form.w < 1.0) c = mix(sharp(at, 0.0), c, f.form.w);
+      c = legible(mix(c * uExposure, BODY, f.skin.x), f.skin.y);
+      c += f.skin.z * 0.05;
     } else {
-      c = pick(p + off, frost);
-    }
-    c *= dim(p + off);
-    c = mix(c, TINT, f.skin.x * mix(0.3, 1.0, smoothstep(0.0, 0.75, t)) * (1.0 - lens * 0.6));
-    c += f.skin.y;
+      vec2 n = f.n / max(length(f.n), 1e-4);
+      float edge = (1.0 - t) * (1.0 - t);
+      vec2 off = -n * edge * f.form.z - f.dome * 7.0 * uUnit;
+      // the finger is a magnifier on whatever it touches, and clears its frost
+      off -= (p - uDrop.xy) * lens * 0.42;
+      float frost = f.form.w * mix(0.3, 1.0, smoothstep(0.0, 0.8, t)) * (1.0 - lens * 0.9);
 
-    // numerals are frosted glass: bright at the rim, the wallpaper showing
-    // faintly through the middle, still readable from across the desk
-    // only the strokes turn milky; a drop resting on the clock stays clear
-    float milk = numeral * uGlyphAlpha * (1.0 - smoothstep(-uUnit, 2.5 * uUnit, strokes));
-    vec3 white = vec3(0.945, 0.962, 0.975) * mix(1.0, 0.72, uNight);
-    c = mix(c, white, milk * mix(0.82, 0.60, smoothstep(0.1, 0.7, t)));
+      // Steep glass squeezes the picture, so a smaller copy of it is read there:
+      // small lights would break up into coloured specks otherwise.
+      float level = edge * 2.5;
+      c = sharp(p + off, level);
+      if (edge > 0.06) {
+        // the colours part where the glass is steep, and only there
+        float split = 0.26 * edge;
+        c.r = sharp(p + off * (1.0 + split), level).r;
+        c.b = sharp(p + off * (1.0 - split), level).b;
+      }
+      if (frost > 0.0) c = mix(c, soft(p + off), frost);
+      c = mix(c * uExposure, BODY, f.skin.x * mix(0.35, 1.0, smoothstep(0.0, 0.7, t)) * (1.0 - lens * 0.7));
+      c = legible(c, f.skin.y);
+      c += f.skin.z * 0.05;
 
-    float facing = dot(n, LIGHT);
-    float line = 1.0 - smoothstep(0.3, 1.7, depth);
-    float body = 1.0 - milk * 0.55;
-    c += line * (0.09 + 0.60 * max(facing, 0.0) + 0.30 * max(-facing, 0.0));
-    c += edge * max(facing, 0.0) * 0.16 * body;
-    c += pow(max(facing, 0.0), 12.0) * edge * edge * 0.34 * body; // glint, hugs the rim
-    c *= 1.0 - edge * max(-facing, 0.0) * 0.30 * (1.0 - milk * 0.2);
-    c += crest * 0.20 + slope * 0.24;
+      float lit = max(dot(n, LIGHT), 0.0);
+      float far = max(-dot(n, LIGHT), 0.0);
+      // the rim: a hairline, brightest towards the light
+      float line = 1.0 - smoothstep(0.3, 1.5, depth);
+      c += line * (0.10 + 0.42 * lit + 0.22 * far);
+      c += edge * edge * lit * 0.10;
+      // The desktop's lamp stands off the top left corner. It leaves a stroke of
+      // light there; what the glass gathers comes out at the far corner, sharp
+      // towards the lip and fading inwards, its colours a little apart.
+      float corner = f.dome.x + f.dome.y;
+      float gone = smoothstep(1.12, 1.9, corner);
+      float come = smoothstep(1.12, 1.9, -corner);
+      float u = depth / uUnit;
+      vec3 at = vec3(u) - mix(3.0, 6.2, gone) - vec3(1.1, 0.0, -1.1);
+      vec3 inwards = exp(-max(at, 0.0) / 3.2) * smoothstep(-1.3, 0.1, at);
+      float gap = (u - mix(2.0, 3.9, gone)) / 1.3;
+      float inner = (u - mix(2.6, 5.4, come)) / 1.4;
+      c *= 1.0 - (0.42 * gone * exp(-gap * gap) + 0.30 * come * exp(-(inner + 1.6) * (inner + 1.6)));
+      c += gone * (inwards * 0.42 + line * 0.30);
+      c += come * (exp(-vec3(inner - 0.3, inner, inner + 0.3) * vec3(inner - 0.3, inner, inner + 0.3)) * 0.24 + line * 0.18);
 
-    if (f.rim.a > 0.001) {
-      float ring = 1.0 - smoothstep(2.0 * uUnit, 3.6 * uUnit, depth);
-      c = mix(c, f.rim.rgb, ring * f.rim.a);
-      c = mix(c, f.rim.rgb, edge * 0.16 * f.rim.a);
-    }
+      if (f.rim.a > 0.001) {
+        float ring = 1.0 - smoothstep(2.0 * uUnit, 3.4 * uUnit, depth);
+        c = mix(c, f.rim.rgb, max(ring, edge * 0.16) * f.rim.a);
+      }
 
-    // outline the finger where it sits inside a larger shape
-    if (uDrop.z > 0.5) {
-      float x = (dropLen - uDrop.z + 2.5 * uUnit) / (1.7 * uUnit);
-      float ring = exp(-x * x) * smoothstep(2.0, 9.0, depth);
-      vec2 dn = (p - uDrop.xy) / max(dropLen, 1e-4);
-      float lit = dot(dn, LIGHT);
-      c += ring * (0.05 + 0.42 * max(lit, 0.0) + 0.18 * max(-lit, 0.0)) * wet;
-      c += lens * 0.025 * wet;
+      // outline the finger where it sits inside a larger shape
+      if (uDrop.z > 0.5) {
+        float x = (dropLen - uDrop.z + 2.5 * uUnit) / (1.7 * uUnit);
+        float ring = exp(-x * x) * smoothstep(2.0, 9.0, depth);
+        vec2 around = (p - uDrop.xy) / max(dropLen, 1e-4);
+        float side = dot(around, LIGHT);
+        c += ring * (0.05 + 0.40 * max(side, 0.0) + 0.20 * max(-side, 0.0)) * wet;
+        c += lens * 0.02 * wet;
+        // the hold fills up round the finger, where it can be seen
+        float turn = step(fract(atan(around.x, -around.y) / 6.2831853), uHeld);
+        c = mix(c, PROGRESS, turn * wet * (1.0 - smoothstep(1.6, 2.6, abs(dropLen - uDrop.z + 4.0 * uUnit) / uUnit)));
+      }
     }
     col = mix(col, c, cover_);
   }
 
   // a breath of noise hides banding in the blurred areas
-  col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
+  col = col * uDim + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
   o = vec4(col, 1.0);
 }`

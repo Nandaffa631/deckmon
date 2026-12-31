@@ -1,4 +1,4 @@
-// When a number turns amber (worth a look) or red (too hot).
+// When a number turns yellow (worth a look) or red (too hot).
 export const HOT_TEMP = 80
 export const FAULT_TEMP = 90
 export const BUSY_LOAD = 85

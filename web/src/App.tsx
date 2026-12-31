@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { ClockPane } from './components/ClockPane'
 import { Keys } from './components/Keys'
 import { MediaPane } from './components/MediaPane'
 import { MonthSheet } from './components/MonthSheet'
 import { SidePane } from './components/SidePane'
-import { SystemPane } from './components/SystemPane'
+import { SystemPanes } from './components/SystemPanes'
 import type { Demo } from './demo'
 import { GlassEngine } from './glass/engine'
 import { useServerClock } from './hooks/useServerClock'
 import { useStats } from './hooks/useStats'
 import { getJSON } from './lib/api'
-import { clockText, dateText } from './lib/format'
 import type { AppConfig } from './types'
 
 const LONG_LOSS_MS = 10 * 60_000
@@ -100,7 +100,7 @@ export default function App({ demo }: { demo?: Demo }) {
   const slow = useAfter(!stats, 15_000)
   const [sheet, setSheet] = useState(demo?.name === 'sheet')
   const closeSheet = useCallback(() => setSheet(false), [])
-  const [dateDown, setDateDown] = useState(false)
+  const openSheet = useCallback(() => setSheet(true), [])
 
   const root = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -109,7 +109,6 @@ export default function App({ demo }: { demo?: Demo }) {
 
   const hour = now.getHours()
   const night = hour >= 23 || hour < 6
-  const time = stats ? clockText(now) : ''
   const hasData = Boolean(stats)
   const sheetOpen = sheet && hasData && !longLost
 
@@ -137,12 +136,9 @@ export default function App({ demo }: { demo?: Demo }) {
   const keys = config?.buttons.length ?? 0
   useLayoutEffect(() => {
     engine.current?.measure()
-  }, [hasData, hasGpu, keys, sheetOpen, longLost, config?.dock])
+  }, [hasData, hasGpu, keys, sheetOpen, longLost, slow, config?.dock])
 
-  useLayoutEffect(() => {
-    engine.current?.setClock(time, !sheetOpen)
-    engine.current?.setNight(night)
-  }, [time, night, sheetOpen, longLost])
+  useLayoutEffect(() => engine.current?.setNight(night), [night])
 
   const wallpaper = stats?.wallpaper
   useEffect(() => {
@@ -174,14 +170,13 @@ export default function App({ demo }: { demo?: Demo }) {
     if (demo && engine.current) return demo.stage(engine.current)
   }, [demo])
 
-  const weather = stats?.weather
   const morph = sheetOpen ? '[data-sheet]' : undefined
   const classes = [
     'stage',
     lost && 'offline',
     night && 'night',
-    sheetOpen && 'sheet-open',
     config?.dock === 'left' && 'dock-left',
+    stats && !stats.gpu && 'no-gpu',
   ]
 
   return (
@@ -191,61 +186,36 @@ export default function App({ demo }: { demo?: Demo }) {
 
       {stats ? (
         <main className="layout">
-          <section className="col-a">
-            <time className="clock" data-clock dateTime={time}>
-              {time}
-            </time>
-            <div className="day">
-              {!longLost && (
-                <button
-                  type="button"
-                  className={`date ${dateDown ? 'down' : ''}`}
-                  aria-label={`${dateText(now)}, show calendar`}
-                  onPointerDown={() => setDateDown(true)}
-                  onPointerUp={() => setDateDown(false)}
-                  onPointerCancel={() => setDateDown(false)}
-                  onPointerLeave={() => setDateDown(false)}
-                  onClick={() => setSheet((open) => !open)}
-                >
-                  <span className="when">{dateText(now)}</span>
-                  {weather && (
-                    <>
-                      <span className="when">{Math.round(weather.tempC)}°</span>
-                      {!lost && <span className="sky">{weather.label}</span>}
-                    </>
-                  )}
-                </button>
-              )}
-              {lost && (
-                <p className="lost" role="status">
-                  PC not responding. Values from {clockText(new Date(stats.ts * 1000))}
-                </p>
-              )}
-            </div>
-            {!longLost && <SidePane stats={stats} morph={morph} />}
-          </section>
-
+          <ClockPane
+            now={now}
+            weather={stats.weather}
+            lostAt={lost ? new Date(stats.ts * 1000) : undefined}
+            alone={longLost}
+            morph={morph}
+            engine={engine}
+            onOpen={openSheet}
+          />
           {!longLost && (
             <>
-              <SystemPane stats={stats} morph={morph} />
-              <section className="col-c">
-                <MediaPane media={stats.media} disabled={lost} />
-                <Keys
-                  buttons={config?.buttons ?? []}
-                  failed={failed}
-                  engine={engine}
-                  disabled={lost}
-                  forced={demo?.keys}
-                />
-              </section>
+              <SidePane stats={stats} morph={morph} />
+              <SystemPanes stats={stats} morph={morph} />
+              <MediaPane media={stats.media} disabled={lost} />
+              <Keys
+                buttons={config?.buttons ?? []}
+                failed={failed}
+                engine={engine}
+                disabled={lost}
+                forced={demo?.keys}
+              />
               {sheetOpen && <MonthSheet now={now} onClose={closeSheet} />}
             </>
           )}
         </main>
       ) : (
-        <div className="waiting" role="status">
-          <p>Waiting for the PC</p>
-          {(slow || demo?.name === 'slow') && <p className="hint">Check the USB cable</p>}
+        // the same id as the CPU card, so this glass opens into it
+        <div className="pane waiting" data-glass="pane" data-id="pane:cpu" role="status">
+          <h2>Waiting for the PC</h2>
+          {(slow || demo?.name === 'slow') && <p className="note">Check the USB cable</p>}
         </div>
       )}
     </div>

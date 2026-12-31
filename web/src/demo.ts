@@ -38,7 +38,7 @@ const sample: Snapshot = {
   mem: { total: 15.5 * GB, used: 5.1 * GB, available: 10.4 * GB, percent: 33, swapTotal: 2 * GB, swapUsed: 0, swapPercent: 0 },
   gpu: { name: '', usage: 14, memUsage: 0, vramUsed: 0.7 * GB, vramTotal: 8 * GB, tempC: 56, fanRPM: 1032, powerW: 37, coreMHz: 0, memMHz: 0 },
   temps: [],
-  disks: [{ label: 'Main disk', mount: '/', total: 610 * GB, used: 321 * GB, free: 289 * GB, percent: 52 }],
+  disks: [{ label: 'Main disk', mount: '/', total: 633e9, used: 336e9, free: 297e9, percent: 53 }],
   net: {
     interfaces: [{ name: 'wlan0', up: true, ip: '192.0.2.2', rxBps: 0, txBps: 0, rxTotal: 0, txTotal: 0, speedMbps: 0, signal: 0 }],
     rxBps: 1.24 * 1024 * 1024,
@@ -80,15 +80,14 @@ function stage(name: string, engine: GlassEngine) {
     if (name === 'press') {
       engine.press('term', true)
       engine.freeze(centre(key('term'), 0.45, 0.62))
-    } else if (name === 'ripple') {
-      engine.freeze(centre(key('shot'), 0.3, 0.7), 0.2)
     } else if (name === 'drag') {
-      engine.freeze(centre(key('main'), 1.0, 0.5))
+      engine.freeze(centre(key('pane:gpu'), 1.0, 0.5))
     } else if (name === 'clock') {
-      engine.freeze(centre('[data-clock]', 0.6, 0.55))
+      engine.press('pane:clock', true)
+      engine.freeze(centre(key('pane:clock'), 0.6, 0.55))
     } else if (name === 'hold') {
       engine.press('lock', true)
-      engine.freeze(centre(key('lock'), 0.5, 0.6), undefined, ['lock', 0.65])
+      engine.freeze(centre(key('lock'), 0.5, 0.6), ['lock', 0.65])
     } else {
       engine.freeze()
     }
@@ -104,11 +103,11 @@ function stage(name: string, engine: GlassEngine) {
   }
 }
 
-/** Width of a sample in the clock face, to confirm the figures are tabular. */
+/** Width of a sample in the clock's type, to confirm the figures are tabular. */
 function width(text: string) {
   const span = document.createElement('span')
   span.style.cssText =
-    'position:absolute;visibility:hidden;font:600 100px "Barlow Semi Condensed";font-variant-numeric:tabular-nums'
+    'position:absolute;visibility:hidden;font:700 100px Inter;font-variant-numeric:tabular-nums'
   span.textContent = text
   document.body.append(span)
   const w = span.offsetWidth
@@ -165,10 +164,27 @@ export async function prepare(params: URLSearchParams): Promise<Demo | undefined
   stats.past = { cpu: past(38, 22), gpu: past(16, 9) }
   if (name === 'nomedia') stats.media = { ...sample.media, available: false, status: '' }
   if (name === 'nogpu') stats.gpu = undefined
+  if (name === 'bare') {
+    stats.weather = undefined
+    stats.media = { ...sample.media, available: false, status: '' }
+    stats.net = { ...sample.net, interfaces: [] }
+    stats.cpu = { ...sample.cpu, tempC: 0, freqMHz: 0, load: [0, 0, 0] }
+    stats.gpu = { ...sample.gpu!, tempC: 0, fanRPM: 0, powerW: 0, vramUsed: 0 }
+  }
   if (name === 'hot') {
-    stats.cpu = { ...sample.cpu, usage: 96, tempC: 92, perCore: sample.cpu.perCore.map((v) => Math.min(100, v + 40)) }
-    stats.gpu = { ...sample.gpu!, usage: 88, tempC: 83 }
+    // also the widest values each place has to hold
+    stats.cpu = { ...sample.cpu, usage: 100, tempC: 92, load: [18.4, 12, 9], perCore: sample.cpu.perCore.map((v) => Math.min(100, v + 40)) }
+    stats.gpu = { ...sample.gpu!, usage: 88, tempC: 83, fanRPM: 3280, powerW: 185, vramUsed: 7.4 * GB }
     stats.mem = { ...sample.mem, used: 14.1 * GB, percent: 91, swapUsed: 0.8 * GB, swapPercent: 40 }
+    stats.temps = [{ label: '', chip: 'nvme', value: 81 }]
+    stats.disks = [{ ...sample.disks[0], percent: 96, free: 24e9 }]
+    stats.net = { ...sample.net, rxBps: 118 * 1024 * 1024, txBps: 999 * 1024 }
+    stats.processes = [
+      { pid: 1, name: 'chromium-browser', cpu: 1184, memMB: 11800 },
+      { pid: 2, name: 'x', cpu: 100, memMB: 4 },
+      { pid: 3, name: 'Isolated Web Co', cpu: 0, memMB: 999 },
+    ]
+    stats.weather = { ...sample.weather!, tempC: -12, label: 'Freezing drizzle' }
     stats.media = { ...sample.media, title: 'A very long track name that cannot possibly fit', artist: 'And an equally long artist name' }
   }
   const lost = name === 'offline' || name === 'lost'

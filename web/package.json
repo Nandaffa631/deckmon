@@ -9,9 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@fontsource/barlow": "^5.3.1",
-    "@fontsource/barlow-semi-condensed": "^5.3.1",
-    "lucide-preact": "^0.468.0",
+    "@fontsource-variable/inter": "^6.0.2",
     "preact": "^10.29.8"
   },
   "devDependencies": {
