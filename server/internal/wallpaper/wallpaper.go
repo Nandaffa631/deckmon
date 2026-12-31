@@ -5,6 +5,7 @@ package wallpaper
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"hash/fnv"
@@ -31,7 +32,10 @@ const (
 	maxFileBytes = 40 << 20
 	maxPixels    = 50_000_000
 
-	// The dconf file is the change signal; these only cover what it misses.
+	maxStateBytes = 64 << 10
+
+	// The dconf file and the live wallpaper's state file are the change signals;
+	// these only cover what they miss.
 	desktopRecheck = 60 * time.Second
 	encodeRetry    = time.Minute // a failed conversion may only have timed out
 	fileRecheck    = 5 * time.Second
@@ -43,13 +47,16 @@ var errNone = errors.New("no wallpaper")
 type Provider struct {
 	setting string // "desktop", "none" or an image path
 	query   func() (string, error)
+	theme   func() (string, error)
 	dconf   string
+	live    string // state file of the desktop's live wallpaper
 
 	mu       sync.Mutex
 	path     string
 	rev      string
 	checked  time.Time
 	dconfMod time.Time
+	liveMod  time.Time
 
 	encMu    sync.Mutex // decoding is slow; never hold mu across it
 	cacheRev string
@@ -63,7 +70,11 @@ func New(setting string) *Provider {
 	if setting == "" {
 		setting = "desktop"
 	}
-	p := &Provider{setting: setting, query: cinnamonURI}
+	p := &Provider{
+		setting: setting,
+		query:   func() (string, error) { return gsettings("org.cinnamon.desktop.background", "picture-uri") },
+		theme:   func() (string, error) { return gsettings("org.cinnamon.theme", "name") },
+	}
 	base := os.Getenv("XDG_CONFIG_HOME")
 	if base == "" {
 		if home, err := os.UserHomeDir(); err == nil {
@@ -71,15 +82,59 @@ func New(setting string) *Provider {
 		}
 	}
 	p.dconf = filepath.Join(base, "dconf", "user")
+	p.live = filepath.Join(base, "glass-wallpaper", "state.json")
 	return p
 }
 
-func cinnamonURI() (string, error) {
+func gsettings(schema, key string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "gsettings", "get",
-		"org.cinnamon.desktop.background", "picture-uri").Output()
+	out, err := exec.CommandContext(ctx, "gsettings", "get", schema, key).Output()
 	return string(out), err
+}
+
+// liveScene returns the still of the scene the desktop is drawing live, by day
+// for a light Cinnamon theme and by night otherwise. It is "" for an ordinary
+// picture, or when the state file cannot be used.
+func (p *Provider) liveScene() string {
+	if st, err := os.Stat(p.live); err != nil || !st.Mode().IsRegular() || st.Size() > maxStateBytes {
+		return ""
+	}
+	data, err := os.ReadFile(p.live)
+	if err != nil {
+		return ""
+	}
+	var state struct {
+		Kind    string
+		Posters struct{ Night, Day string }
+	}
+	if json.Unmarshal(data, &state) != nil || state.Kind != "shader" {
+		return ""
+	}
+	if name, err := p.theme(); err == nil && strings.Contains(strings.ToLower(name), "light") {
+		return state.Posters.Day
+	}
+	return state.Posters.Night
+}
+
+// desktopPicture finds the file that shows what is on the desktop now.
+func (p *Provider) desktopPicture() (string, error) {
+	if path, err := Resolve(p.liveScene()); err == nil {
+		return path, nil
+	}
+	uri, err := p.query()
+	if err != nil {
+		return "", err
+	}
+	return Resolve(uri)
+}
+
+func modTime(path string) time.Time {
+	st, err := os.Stat(path)
+	if err != nil {
+		return time.Time{}
+	}
+	return st.ModTime()
 }
 
 // Resolve turns a gsettings value or a configured path into a file path. Only a
@@ -140,7 +195,8 @@ func sniff(path string) string {
 }
 
 // Revision identifies the current picture, or "" when there is none. It is
-// cheap: a stat or two, with gsettings only after the settings database moved.
+// cheap: a stat or two, with gsettings only after the settings database or the
+// live wallpaper's state moved.
 func (p *Provider) Revision() string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -155,29 +211,24 @@ func (p *Provider) refreshLocked() {
 	}
 	now := time.Now()
 	if p.setting == "desktop" {
-		var mod time.Time
-		if st, err := os.Stat(p.dconf); err == nil {
-			mod = st.ModTime()
-		}
-		if !p.checked.IsZero() && mod.Equal(p.dconfMod) && now.Sub(p.checked) < desktopRecheck {
+		dconf, live := modTime(p.dconf), modTime(p.live)
+		if !p.checked.IsZero() && dconf.Equal(p.dconfMod) && live.Equal(p.liveMod) &&
+			now.Sub(p.checked) < desktopRecheck {
 			return
 		}
-		p.dconfMod = mod
+		p.dconfMod, p.liveMod = dconf, live
 	} else if !p.checked.IsZero() && now.Sub(p.checked) < fileRecheck {
 		return
 	}
 	p.checked = now
 
-	value := p.setting
-	if value == "desktop" {
-		v, err := p.query()
-		if err != nil {
-			p.path, p.rev = "", ""
-			return
-		}
-		value = v
+	var path string
+	var err error
+	if p.setting == "desktop" {
+		path, err = p.desktopPicture()
+	} else {
+		path, err = Resolve(p.setting)
 	}
-	path, err := Resolve(value)
 	if err != nil {
 		p.path, p.rev = "", ""
 		return

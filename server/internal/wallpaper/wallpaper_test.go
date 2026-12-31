@@ -79,6 +79,7 @@ func TestJPEGDownscalesAndFollowsChanges(t *testing.T) {
 	p := New("desktop")
 	p.query = func() (string, error) { return current, nil }
 	p.dconf = filepath.Join(dir, "dconf")
+	p.live = filepath.Join(dir, "no-live-wallpaper")
 
 	data, rev, err := p.JPEG()
 	if err != nil || rev == "" {
@@ -104,6 +105,121 @@ func TestJPEGDownscalesAndFollowsChanges(t *testing.T) {
 	if next := p.Revision(); next == rev || next == "" {
 		t.Errorf("revision did not change: %q", next)
 	}
+}
+
+// desktop is a provider for a made-up desktop: an ordinary picture and a live
+// scene with a still for each tone.
+type desktop struct {
+	*Provider
+	dir, picture, night, day string
+	themeName                string
+	asked                    int // gsettings calls
+}
+
+func newDesktop(t *testing.T) *desktop {
+	t.Helper()
+	dir := t.TempDir()
+	d := &desktop{Provider: New("desktop"), dir: dir, themeName: "'LiquidGlass-Dark'\n"}
+	for name, path := range map[string]*string{"picture": &d.picture, "night": &d.night, "day": &d.day} {
+		*path = filepath.Join(dir, name+".png")
+		writePNG(t, *path, 40, 20)
+	}
+	d.dconf = filepath.Join(dir, "dconf")
+	d.live = filepath.Join(dir, "state.json")
+	d.query = func() (string, error) { d.asked++; return "'file://" + d.picture + "'\n", nil }
+	d.theme = func() (string, error) { d.asked++; return d.themeName, nil }
+	return d
+}
+
+// change writes a file the provider watches, with a time stamp of its own.
+func (d *desktop) change(t *testing.T, path, content string) {
+	t.Helper()
+	next := modTime(path).Add(time.Second)
+	if next.Before(time.Unix(1_000_000, 0)) {
+		next = time.Unix(1_000_000, 0)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, next, next); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (d *desktop) state(kind, night, day string) string {
+	return `{"kind":"` + kind + `","id":"iris","posters":{"night":"` + night + `","day":"` + day + `"},"version":1,"paused":false}`
+}
+
+func (d *desktop) shows(t *testing.T, want, when string) {
+	t.Helper()
+	if d.Revision(); d.path != want {
+		t.Errorf("%s: shows %q, want %q", when, d.path, want)
+	}
+}
+
+func TestLiveWallpaperShowsItsScene(t *testing.T) {
+	d := newDesktop(t)
+	d.shows(t, d.picture, "no state file")
+
+	d.change(t, d.live, d.state("shader", "file://"+d.night, "file://"+d.day))
+	d.shows(t, d.night, "live scene, dark theme")
+	night := d.rev
+
+	// Nothing moved: no process is started, however often a client asks.
+	asked := d.asked
+	for range 50 {
+		d.Revision()
+	}
+	if d.asked != asked {
+		t.Errorf("asked gsettings %d more times without a change", d.asked-asked)
+	}
+
+	d.themeName = "'LiquidGlass-Light'\n"
+	d.change(t, d.dconf, "theme changed")
+	d.shows(t, d.day, "live scene, light theme")
+	if d.rev == night || d.rev == "" {
+		t.Errorf("revision did not follow the theme: %q", d.rev)
+	}
+
+	d.change(t, d.live, d.state("static", "file://"+d.night, "file://"+d.day))
+	d.shows(t, d.picture, "back to an ordinary picture")
+}
+
+func TestUnusableLiveStateFallsBack(t *testing.T) {
+	d := newDesktop(t)
+	text := filepath.Join(d.dir, "secret.txt")
+	os.WriteFile(text, []byte("secret secret secret"), 0o600)
+	disguised := filepath.Join(d.dir, "secret.jpg")
+	os.WriteFile(disguised, []byte("secret secret secret"), 0o600)
+
+	for name, content := range map[string]string{
+		"empty":          "",
+		"not JSON":       "{kind",
+		"wrong types":    `{"kind":7,"posters":[1,2]}`,
+		"no posters":     `{"kind":"shader","id":"iris"}`,
+		"missing file":   d.state("shader", "file://"+filepath.Join(d.dir, "gone.png"), ""),
+		"not a picture":  d.state("shader", "file://"+text, ""),
+		"disguised":      d.state("shader", "file://"+disguised, ""),
+		"another host":   d.state("shader", "file://elsewhere"+d.night, ""),
+		"web address":    d.state("shader", "https://example.com/a.png", ""),
+		"video":          d.state("frames", "file://"+d.night, ""),
+		"far too large":  d.state("shader", "file://"+d.night, "") + string(make([]byte, maxStateBytes)),
+		"only the light": d.state("shader", "", "file://"+d.day),
+	} {
+		d.change(t, d.live, content)
+		d.shows(t, d.picture, name)
+	}
+
+	os.Remove(d.live)
+	os.Mkdir(d.live, 0o700)
+	d.shows(t, d.picture, "a folder in its place")
+}
+
+func TestUnknownThemeMeansNight(t *testing.T) {
+	d := newDesktop(t)
+	d.theme = func() (string, error) { return "", os.ErrNotExist }
+	d.change(t, d.live, d.state("shader", "file://"+d.night, "file://"+d.day))
+	d.shows(t, d.night, "theme unknown")
 }
 
 func TestSmallImageIsNotUpscaled(t *testing.T) {
