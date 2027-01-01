@@ -556,6 +556,20 @@ svg.solid {
   line-height: calc(1.125 * var(--type));
   white-space: nowrap;
 }
+/* the label is free text in the settings: it takes two lines at most and stays on its own key */
+.key .words {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  max-width: 100%;
+  padding: 0 0.375rem;
+  overflow: hidden;
+  line-height: var(--type);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+  text-wrap: balance;
+}
 .key svg {
   width: 1.625rem;
   height: 1.625rem;

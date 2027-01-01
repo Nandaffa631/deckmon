@@ -112,6 +112,7 @@ func TestJPEGDownscalesAndFollowsChanges(t *testing.T) {
 type desktop struct {
 	*Provider
 	dir, picture, night, day string
+	uri                      string // the desktop's own picture setting
 	themeName                string
 	asked                    int // gsettings calls
 }
@@ -126,7 +127,8 @@ func newDesktop(t *testing.T) *desktop {
 	}
 	d.dconf = filepath.Join(dir, "dconf")
 	d.live = filepath.Join(dir, "state.json")
-	d.query = func() (string, error) { d.asked++; return "'file://" + d.picture + "'\n", nil }
+	d.uri = "file://" + d.picture
+	d.query = func() (string, error) { d.asked++; return "'" + d.uri + "'\n", nil }
 	d.theme = func() (string, error) { d.asked++; return d.themeName, nil }
 	return d
 }
@@ -161,6 +163,7 @@ func TestLiveWallpaperShowsItsScene(t *testing.T) {
 	d := newDesktop(t)
 	d.shows(t, d.picture, "no state file")
 
+	d.uri = "file://" + d.night // the live wallpaper sets its still as the picture
 	d.change(t, d.live, d.state("shader", "file://"+d.night, "file://"+d.day))
 	d.shows(t, d.night, "live scene, dark theme")
 	night := d.rev
@@ -181,8 +184,24 @@ func TestLiveWallpaperShowsItsScene(t *testing.T) {
 		t.Errorf("revision did not follow the theme: %q", d.rev)
 	}
 
+	d.uri = "file://" + d.picture
 	d.change(t, d.live, d.state("static", "file://"+d.night, "file://"+d.day))
 	d.shows(t, d.picture, "back to an ordinary picture")
+}
+
+// With the live wallpaper switched off nobody corrects its state file.
+func TestAnotherPictureEndsTheScene(t *testing.T) {
+	d := newDesktop(t)
+	d.uri = "file://" + d.day
+	d.change(t, d.live, d.state("shader", "file://"+d.night, "file://"+d.day))
+	d.shows(t, d.night, "the picture is the still of the other tone")
+	d.uri = "file://" + d.picture
+	d.change(t, d.dconf, "another picture was chosen")
+	d.shows(t, d.picture, "another picture, old state file")
+
+	d.query = func() (string, error) { return "", os.ErrNotExist }
+	d.change(t, d.dconf, "no answer")
+	d.shows(t, d.night, "the picture is unknown")
 }
 
 func TestUnusableLiveStateFallsBack(t *testing.T) {
@@ -192,18 +211,19 @@ func TestUnusableLiveStateFallsBack(t *testing.T) {
 	disguised := filepath.Join(d.dir, "secret.jpg")
 	os.WriteFile(disguised, []byte("secret secret secret"), 0o600)
 
+	// The day still is the desktop's picture, so only the flaw itself can turn the state down.
 	for name, content := range map[string]string{
 		"empty":          "",
 		"not JSON":       "{kind",
 		"wrong types":    `{"kind":7,"posters":[1,2]}`,
 		"no posters":     `{"kind":"shader","id":"iris"}`,
-		"missing file":   d.state("shader", "file://"+filepath.Join(d.dir, "gone.png"), ""),
-		"not a picture":  d.state("shader", "file://"+text, ""),
-		"disguised":      d.state("shader", "file://"+disguised, ""),
-		"another host":   d.state("shader", "file://elsewhere"+d.night, ""),
-		"web address":    d.state("shader", "https://example.com/a.png", ""),
-		"video":          d.state("frames", "file://"+d.night, ""),
-		"far too large":  d.state("shader", "file://"+d.night, "") + string(make([]byte, maxStateBytes)),
+		"missing file":   d.state("shader", "file://"+filepath.Join(d.dir, "gone.png"), "file://"+d.picture),
+		"not a picture":  d.state("shader", "file://"+text, "file://"+d.picture),
+		"disguised":      d.state("shader", "file://"+disguised, "file://"+d.picture),
+		"another host":   d.state("shader", "file://elsewhere"+d.night, "file://"+d.picture),
+		"web address":    d.state("shader", "https://example.com/a.png", "file://"+d.picture),
+		"video":          d.state("frames", "file://"+d.night, "file://"+d.picture),
+		"far too large":  d.state("shader", "file://"+d.night, "file://"+d.picture) + string(make([]byte, maxStateBytes)),
 		"only the light": d.state("shader", "", "file://"+d.day),
 	} {
 		d.change(t, d.live, content)
@@ -218,6 +238,7 @@ func TestUnusableLiveStateFallsBack(t *testing.T) {
 func TestUnknownThemeMeansNight(t *testing.T) {
 	d := newDesktop(t)
 	d.theme = func() (string, error) { return "", os.ErrNotExist }
+	d.uri = "file://" + d.night
 	d.change(t, d.live, d.state("shader", "file://"+d.night, "file://"+d.day))
 	d.shows(t, d.night, "theme unknown")
 }

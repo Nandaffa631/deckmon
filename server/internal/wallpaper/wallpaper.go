@@ -96,7 +96,10 @@ func gsettings(schema, key string) (string, error) {
 // liveScene returns the still of the scene the desktop is drawing live, by day
 // for a light Cinnamon theme and by night otherwise. It is "" for an ordinary
 // picture, or when the state file cannot be used.
-func (p *Provider) liveScene() string {
+//
+// The live wallpaper makes its still the desktop's picture as well, so another
+// picture there means that the scene is no longer shown, whatever the file says.
+func (p *Provider) liveScene(picture string) string {
 	if st, err := os.Stat(p.live); err != nil || !st.Mode().IsRegular() || st.Size() > maxStateBytes {
 		return ""
 	}
@@ -111,6 +114,9 @@ func (p *Provider) liveScene() string {
 	if json.Unmarshal(data, &state) != nil || state.Kind != "shader" {
 		return ""
 	}
+	if picture != "" && !samePicture(picture, state.Posters.Night) && !samePicture(picture, state.Posters.Day) {
+		return ""
+	}
 	if name, err := p.theme(); err == nil && strings.Contains(strings.ToLower(name), "light") {
 		return state.Posters.Day
 	}
@@ -119,14 +125,27 @@ func (p *Provider) liveScene() string {
 
 // desktopPicture finds the file that shows what is on the desktop now.
 func (p *Provider) desktopPicture() (string, error) {
-	if path, err := Resolve(p.liveScene()); err == nil {
+	uri, err := p.query()
+	if err != nil {
+		uri = "" // unknown: the state file is all there is to go by
+	}
+	if path, liveErr := Resolve(p.liveScene(uri)); liveErr == nil {
 		return path, nil
 	}
-	uri, err := p.query()
 	if err != nil {
 		return "", err
 	}
 	return Resolve(uri)
+}
+
+// samePicture says whether two settings name one usable picture file.
+func samePicture(a, b string) bool {
+	first, err := Resolve(a)
+	if err != nil {
+		return false
+	}
+	second, err := Resolve(b)
+	return err == nil && first == second
 }
 
 func modTime(path string) time.Time {

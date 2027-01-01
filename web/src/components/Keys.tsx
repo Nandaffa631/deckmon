@@ -152,7 +152,9 @@ function Key({
     >
       <span className="face" data-face>
         <Picture />
-        <span aria-live="polite">{label}</span>
+        <span className="words" aria-live="polite">
+          {label}
+        </span>
       </span>
     </button>
   )
