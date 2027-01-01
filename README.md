@@ -10,7 +10,9 @@ kiosk browser through `adb reverse`, so it needs no root, no Wi-Fi and no open
 network port. It was built for an Oppo A5 2020 (720x1600, used in landscape)
 and Linux Mint with Cinnamon. A Windows version of the server covers dual boot.
 
-![DeckMon dashboard](docs/dashboard.png)
+![DeckMon dashboard](https://raw.githubusercontent.com/Nandaffa631/deckmon/main/docs/dashboard.png)
+
+Example data. A finger is pressing Terminal.
 
 ## What is on the screen
 
@@ -41,7 +43,8 @@ disk purple and the CPU thermometer pink.
 A sensor that is missing is left out instead of being shown as zero. Colour on a
 meter or a line says which measure it is; colour on a number says look at it.
 Numbers turn yellow when a temperature reaches 80 °C or when load, memory or disk
-use reaches 85%, and red at 90 °C. A thread's bar gets lighter at 85%.
+use reaches 85%, and red at 90 °C. The memory and disk meters turn yellow at 85%
+too. A thread's bar gets lighter at 85%.
 
 The clock and date come from the PC, so a phone with a wrong clock still shows
 the right time. The time zone is the phone's.
@@ -87,6 +90,11 @@ builds for 64-bit PCs, so Go and Node are not needed:
 * Linux: extract the `.tar.gz` where it should stay and run
   `./scripts/install-autostart.sh`.
 * Windows: extract the `.zip` to `C:\deckmon` and follow `README-WINDOWS.txt`.
+
+To update on Linux, extract the new tarball next to the old folder, copy your
+`config.json` over if you changed it, and run `./scripts/install-autostart.sh` in
+the new folder. In a git clone, build again first: `git pull`,
+`./scripts/build-web.sh`, `./scripts/build-linux.sh`, then the same script.
 
 ## Install on Linux
 
@@ -231,7 +239,7 @@ The Windows server reports less than the Linux one:
   named in `backdrop`.
 * `mounts` is ignored. The panel shows the first fixed drive.
 
-More detail is in [scripts/README-windows.md](scripts/README-windows.md).
+More detail is in [scripts/README-windows.md](https://github.com/Nandaffa631/deckmon/blob/main/scripts/README-windows.md).
 
 ## Configuration
 
@@ -355,13 +363,14 @@ Buttons tapped in a demo state still run the real commands.
 ## Licences and credits
 
 The page uses the [Inter](https://rsms.me/inter/) typeface, under the SIL Open
-Font License 1.1. The licence text is in
-[web/public/OFL.txt](web/public/OFL.txt). The font is bundled, and the page loads
-nothing from a CDN.
+Font License 1.1. The font is bundled, and the page loads
+nothing from a CDN. The licence texts of what the program contains are in
+[THIRD-PARTY-LICENSES.txt](https://github.com/Nandaffa631/deckmon/blob/main/THIRD-PARTY-LICENSES.txt).
 
 | Work | Licence |
 |------|---------|
 | [Preact](https://preactjs.com) | MIT |
+| [Go](https://go.dev) standard library | BSD 3-Clause |
 | [Fontsource](https://fontsource.org) packaging of Inter (`@fontsource-variable/inter`) | OFL 1.1 |
 | [WallPanel](https://github.com/TheTimeWalker/wallpanel-android), installed separately | Apache 2.0 |
 | [Open-Meteo](https://open-meteo.com) weather data | CC BY 4.0 |

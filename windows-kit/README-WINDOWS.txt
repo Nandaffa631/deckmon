@@ -43,6 +43,7 @@ WHAT IS IN THE FOLDER
   deckmon-launcher.vbs   starts the watchdog without a console window
   SETUP-AUTOSTART.bat    one-time setup
   setup-autostart.ps1    called by SETUP-AUTOSTART.bat
+  THIRD-PARTY-LICENSES.txt  licences of Preact, Go and the Inter typeface
   adb.exe and DLLs       Android platform-tools, added by you in step 2
   adbkey, adbkey.pub     optional authorized adb key. Do NOT share these.
 
@@ -52,9 +53,11 @@ from the release ZIP.
 USE
 ---
 - Start by hand: double-click deckmon-launcher.vbs
-- Stop: in Task Manager, first end the powershell.exe that runs
-  deckmon-watchdog.ps1, then end deckmon.exe. If the watchdog is still
-  running it starts deckmon.exe again.
+- Stop: in Task Manager open Details, right-click a column title, choose
+  Select columns and tick "Command line". End the powershell.exe that shows
+  deckmon-watchdog.ps1, then end deckmon.exe. A second powershell.exe with a
+  long "-EncodedCommand" only reads the sensors for deckmon.exe; end it too.
+  If the watchdog is still running it starts deckmon.exe again.
 - Remove autostart: press Win+R, type shell:startup, press Enter and delete
   the "deckmon" shortcut.
 - Update: stop deckmon as above, copy the files from the new ZIP over the old
